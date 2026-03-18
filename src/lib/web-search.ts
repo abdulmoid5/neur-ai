@@ -1,3 +1,5 @@
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+
 export interface SearchSource {
   title: string;
   url: string;
@@ -24,7 +26,7 @@ export function needsWebSearch(query: string): boolean {
 
 // ── DuckDuckGo (free, no API key) ──────────────────────────────
 async function searchDuckDuckGo(query: string): Promise<SearchSource[]> {
-  const res = await fetch("https://html.duckduckgo.com/html/", {
+  const res = await tauriFetch("https://html.duckduckgo.com/html/", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: `q=${encodeURIComponent(query)}`,
@@ -73,7 +75,7 @@ async function searchBrave(
   apiKey: string
 ): Promise<SearchSource[]> {
   const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=5&safesearch=moderate`;
-  const res = await fetch(url, {
+  const res = await tauriFetch(url, {
     headers: {
       Accept: "application/json",
       "Accept-Encoding": "gzip",
@@ -100,7 +102,7 @@ async function searchSearXNG(
 ): Promise<SearchSource[]> {
   const base = endpoint.replace(/\/$/, "");
   const url = `${base}/search?q=${encodeURIComponent(query)}&format=json&engines=google,bing,duckduckgo`;
-  const res = await fetch(url, {
+  const res = await tauriFetch(url, {
     headers: { Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`SearXNG error: ${res.status}`);
