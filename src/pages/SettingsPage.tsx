@@ -203,7 +203,7 @@ export function SettingsPage({
     () => localStorage.getItem("neur-web-search-enabled") === "true"
   );
   const [searchProvider, setSearchProvider] = useState(
-    () => localStorage.getItem("neur-search-provider") ?? "brave"
+    () => localStorage.getItem("neur-search-provider") ?? "duckduckgo"
   );
   const [braveApiKey, setBraveApiKey] = useState(
     () => localStorage.getItem("neur-brave-api-key") ?? ""
@@ -747,10 +747,11 @@ export function SettingsPage({
 
               <SettingRow
                 label="Search Provider"
-                sublabel="Brave requires an API key. SearXNG can be self-hosted for full privacy."
+                sublabel="DuckDuckGo is free with no setup. Brave needs an API key. SearXNG is self-hosted."
               >
                 <Segmented
                   options={[
+                    { label: "DuckDuckGo", value: "duckduckgo" },
                     { label: "Brave", value: "brave" },
                     { label: "SearXNG", value: "searxng" },
                   ]}

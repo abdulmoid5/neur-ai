@@ -4,7 +4,7 @@ export interface SearchSource {
   description: string;
 }
 
-export type SearchProvider = "brave" | "searxng";
+export type SearchProvider = "duckduckgo" | "brave" | "searxng";
 
 // Keywords that suggest live/current data is needed
 const LIVE_DATA_KEYWORDS = [
@@ -22,6 +22,52 @@ export function needsWebSearch(query: string): boolean {
   return LIVE_DATA_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
+// ── DuckDuckGo (free, no API key) ──────────────────────────────
+async function searchDuckDuckGo(query: string): Promise<SearchSource[]> {
+  const res = await fetch("https://html.duckduckgo.com/html/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `q=${encodeURIComponent(query)}`,
+  });
+  if (!res.ok) throw new Error(`DuckDuckGo search error: ${res.status}`);
+  const html = await res.text();
+
+  const results: SearchSource[] = [];
+  // Parse result blocks — each result link has class "result__a" and snippet has "result__snippet"
+  const linkRegex = /<a[^>]+class="result__a"[^>]+href="([^"]*)"[^>]*>(.+?)<\/a>/gs;
+  const snippetRegex = /<a[^>]+class="result__snippet"[^>]*>(.+?)<\/a>/gs;
+
+  const links: { url: string; title: string }[] = [];
+  let match;
+  while ((match = linkRegex.exec(html)) !== null) {
+    const rawUrl = match[1];
+    const title = match[2].replace(/<[^>]*>/g, "").trim();
+    // DDG wraps URLs through a redirect — extract the actual URL
+    let url = rawUrl;
+    const uddgMatch = rawUrl.match(/[?&]uddg=([^&]+)/);
+    if (uddgMatch) {
+      url = decodeURIComponent(uddgMatch[1]);
+    }
+    if (url && title) links.push({ url, title });
+  }
+
+  const snippets: string[] = [];
+  while ((match = snippetRegex.exec(html)) !== null) {
+    snippets.push(match[1].replace(/<[^>]*>/g, "").trim());
+  }
+
+  for (let i = 0; i < Math.min(links.length, 5); i++) {
+    results.push({
+      title: links[i].title,
+      url: links[i].url,
+      description: snippets[i] ?? "",
+    });
+  }
+
+  return results.filter((r) => r.url && r.description);
+}
+
+// ── Brave Search (requires API key) ───────────────────────────
 async function searchBrave(
   query: string,
   apiKey: string
@@ -47,6 +93,7 @@ async function searchBrave(
   return results;
 }
 
+// ── SearXNG (self-hosted) ─────────────────────────────────────
 async function searchSearXNG(
   query: string,
   endpoint: string
@@ -69,8 +116,13 @@ async function searchSearXNG(
   return results;
 }
 
+// ── Main entry point ──────────────────────────────────────────
 export async function searchWeb(query: string): Promise<SearchSource[]> {
-  const provider = (localStorage.getItem("neur-search-provider") ?? "brave") as SearchProvider;
+  const provider = (localStorage.getItem("neur-search-provider") ?? "duckduckgo") as SearchProvider;
+
+  if (provider === "duckduckgo") {
+    return searchDuckDuckGo(query);
+  }
 
   if (provider === "brave") {
     const apiKey = localStorage.getItem("neur-brave-api-key") ?? "";
