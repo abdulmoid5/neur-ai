@@ -1,0 +1,36 @@
+{
+  "name": "neur",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.1",
+    "@tauri-apps/cli": "^2.10.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "tailwindcss": "^4.2.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.90.21",
+    "@tauri-apps/api": "^2.10.1",
+    "date-fns": "^4.1.0",
+    "framer-motion": "^12.36.0",
+    "highlight.js": "^11.11.1",
+    "lucide-react": "^0.577.0",
+    "marked": "^17.0.4",
+    "marked-highlight": "^2.2.3",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-textarea-autosize": "^8.5.9",
+    "zustand": "^5.0.11"
+  }
+}
