@@ -24,6 +24,8 @@ export function needsWebSearch(query: string): boolean {
   return LIVE_DATA_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
+const USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 function stripHtml(s: string): string {
   return s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
@@ -34,7 +36,10 @@ function stripHtml(s: string): string {
 async function searchDuckDuckGo(query: string): Promise<SearchSource[]> {
   const res = await tauriFetch("https://lite.duckduckgo.com/lite/", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": USER_AGENT,
+    },
     body: `q=${encodeURIComponent(query)}`,
   });
   if (!res.ok) throw new Error(`DuckDuckGo search error: ${res.status}`);
@@ -89,7 +94,10 @@ async function searchDuckDuckGo(query: string): Promise<SearchSource[]> {
 async function searchDuckDuckGoFull(query: string): Promise<SearchSource[]> {
   const res = await tauriFetch("https://html.duckduckgo.com/html/", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": USER_AGENT,
+    },
     body: `q=${encodeURIComponent(query)}`,
   });
   if (!res.ok) throw new Error(`DuckDuckGo search error: ${res.status}`);
