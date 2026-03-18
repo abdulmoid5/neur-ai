@@ -196,8 +196,9 @@ export const useChatStore = create<ChatStore>()(
             searchContext = buildSearchContext(searchSources, trimmed);
           } catch (err: unknown) {
             const msg = (err as Error)?.message ?? "Web search failed.";
-            // Don't abort — just warn and continue without search context
             console.warn("[web-search]", msg);
+            // Show warning to user but continue without search context
+            get()._addSystemMessage(`Web search failed: ${msg}`, true);
             searchSources = [];
           }
           // Clear searching flag
