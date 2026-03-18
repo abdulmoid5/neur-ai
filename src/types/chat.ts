@@ -7,6 +7,12 @@ export interface Attachment {
   size: number; // bytes
 }
 
+export interface SearchSource {
+  title: string;
+  url: string;
+  description: string;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant" | "system";
@@ -14,8 +20,10 @@ export interface Message {
   timestamp: number;
   model?: string;
   isStreaming?: boolean;
+  isSearching?: boolean;
   isError?: boolean;
   attachments?: Attachment[];
+  sources?: SearchSource[];
 }
 
 export interface Conversation {

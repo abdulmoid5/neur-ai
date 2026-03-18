@@ -4,13 +4,14 @@ import {
   SlidersHorizontal,
   Palette,
   Keyboard,
+  Globe,
 } from "lucide-react";
 import { checkConnection } from "../lib/llm-client";
 import { applyTheme } from "../lib/theme";
 import { useChatStore } from "../stores/chatStore";
 import { useUIStore } from "../stores/uiStore";
 
-type Section = "general" | "appearance" | "keyboard";
+type Section = "general" | "appearance" | "keyboard" | "websearch";
 
 function Toggle({
   checked,
@@ -197,6 +198,23 @@ export function SettingsPage({
     () => localStorage.getItem("neur-compact") === "true"
   );
 
+  // Web search
+  const [webSearchEnabled, setWebSearchEnabled] = useState(
+    () => localStorage.getItem("neur-web-search-enabled") === "true"
+  );
+  const [searchProvider, setSearchProvider] = useState(
+    () => localStorage.getItem("neur-search-provider") ?? "brave"
+  );
+  const [braveApiKey, setBraveApiKey] = useState(
+    () => localStorage.getItem("neur-brave-api-key") ?? ""
+  );
+  const [searxngEndpoint, setSearxngEndpoint] = useState(
+    () => localStorage.getItem("neur-searxng-endpoint") ?? "http://localhost:8888"
+  );
+  const [searchAlways, setSearchAlways] = useState(
+    () => localStorage.getItem("neur-web-search-always") === "true"
+  );
+
   useEffect(() => {
     localStorage.setItem("neur-ollama-endpoint", endpoint);
   }, [endpoint]);
@@ -225,6 +243,26 @@ export function SettingsPage({
     document.body.classList.toggle("compact", compact);
   }, [compact]);
 
+  useEffect(() => {
+    localStorage.setItem("neur-web-search-enabled", String(webSearchEnabled));
+  }, [webSearchEnabled]);
+
+  useEffect(() => {
+    localStorage.setItem("neur-search-provider", searchProvider);
+  }, [searchProvider]);
+
+  useEffect(() => {
+    localStorage.setItem("neur-brave-api-key", braveApiKey);
+  }, [braveApiKey]);
+
+  useEffect(() => {
+    localStorage.setItem("neur-searxng-endpoint", searxngEndpoint);
+  }, [searxngEndpoint]);
+
+  useEffect(() => {
+    localStorage.setItem("neur-web-search-always", String(searchAlways));
+  }, [searchAlways]);
+
   const testConnection = async () => {
     const ok = await checkConnection();
     setTestResult(ok ? "ok" : "fail");
@@ -242,6 +280,7 @@ export function SettingsPage({
       Icon: SlidersHorizontal,
     },
     { id: "appearance", label: "Appearance", Icon: Palette },
+    { id: "websearch", label: "Web Search", Icon: Globe },
     { id: "keyboard", label: "Keyboard", Icon: Keyboard },
   ];
 
@@ -666,6 +705,136 @@ export function SettingsPage({
                 <Toggle
                   checked={compact}
                   onChange={setCompact}
+                />
+              </SettingRow>
+            </>
+          )}
+
+          {section === "websearch" && (
+            <>
+              <h2
+                style={{
+                  fontSize: 16,
+                  fontWeight: 600,
+                  letterSpacing: -0.3,
+                  marginBottom: 4,
+                  color: "var(--text-primary)",
+                }}
+              >
+                Web Search
+              </h2>
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "var(--text-muted)",
+                  paddingBottom: 16,
+                  borderBottom: "1px solid var(--border-subtle)",
+                  marginBottom: 20,
+                }}
+              >
+                Allow the AI to fetch live information from the web.
+              </p>
+
+              <SettingRow
+                label="Enable Web Search"
+                sublabel="AI can retrieve current information when answering questions"
+              >
+                <Toggle
+                  checked={webSearchEnabled}
+                  onChange={setWebSearchEnabled}
+                />
+              </SettingRow>
+
+              <SettingRow
+                label="Search Provider"
+                sublabel="Brave requires an API key. SearXNG can be self-hosted for full privacy."
+              >
+                <Segmented
+                  options={[
+                    { label: "Brave", value: "brave" },
+                    { label: "SearXNG", value: "searxng" },
+                  ]}
+                  value={searchProvider}
+                  onChange={setSearchProvider}
+                />
+              </SettingRow>
+
+              {searchProvider === "brave" && (
+                <SettingRow
+                  label="Brave Search API Key"
+                  sublabel="Get a free key at brave.com/search/api"
+                >
+                  <input
+                    type="password"
+                    value={braveApiKey}
+                    placeholder="BSA…"
+                    onChange={(e) => setBraveApiKey(e.target.value)}
+                    style={{
+                      height: 30,
+                      padding: "0 10px",
+                      width: 200,
+                      fontFamily: "Geist Mono, monospace",
+                      fontSize: 12,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius-md)",
+                      color: "var(--text-primary)",
+                      outline: "none",
+                      transition: "border-color 120ms ease, box-shadow 120ms ease",
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = "var(--accent)";
+                      e.target.style.boxShadow = "0 0 0 3px rgba(124,111,224,0.1)";
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = "var(--border)";
+                      e.target.style.boxShadow = "none";
+                    }}
+                  />
+                </SettingRow>
+              )}
+
+              {searchProvider === "searxng" && (
+                <SettingRow
+                  label="SearXNG Endpoint"
+                  sublabel="Base URL of your self-hosted SearXNG instance"
+                >
+                  <input
+                    value={searxngEndpoint}
+                    placeholder="http://localhost:8888"
+                    onChange={(e) => setSearxngEndpoint(e.target.value)}
+                    style={{
+                      height: 30,
+                      padding: "0 10px",
+                      width: 200,
+                      fontFamily: "Geist Mono, monospace",
+                      fontSize: 12,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius-md)",
+                      color: "var(--text-primary)",
+                      outline: "none",
+                      transition: "border-color 120ms ease, box-shadow 120ms ease",
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = "var(--accent)";
+                      e.target.style.boxShadow = "0 0 0 3px rgba(124,111,224,0.1)";
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = "var(--border)";
+                      e.target.style.boxShadow = "none";
+                    }}
+                  />
+                </SettingRow>
+              )}
+
+              <SettingRow
+                label="Always Search"
+                sublabel="Search the web for every message (off = auto-detect based on query)"
+              >
+                <Toggle
+                  checked={searchAlways}
+                  onChange={setSearchAlways}
                 />
               </SettingRow>
             </>

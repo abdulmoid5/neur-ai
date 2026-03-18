@@ -3,7 +3,8 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { streamChat } from "../lib/llm-client";
 import { isModelDownloaded } from "../lib/models";
 import { useModelStore } from "./modelStore";
-import type { Message, Conversation, Attachment } from "../types/chat";
+import { needsWebSearch, searchWeb, buildSearchContext } from "../lib/web-search";
+import type { Message, Conversation, Attachment, SearchSource } from "../types/chat";
 
 interface ChatStore {
   conversations: Conversation[];
@@ -156,7 +157,15 @@ export const useChatStore = create<ChatStore>()(
           }),
         }));
 
-        // Empty assistant message
+        // Web search (optional)
+        const webSearchEnabled = localStorage.getItem("neur-web-search-enabled") === "true";
+        const autoDetect = localStorage.getItem("neur-web-search-auto") !== "false";
+        let searchSources: SearchSource[] = [];
+        let searchContext = "";
+        const shouldSearch = webSearchEnabled && (autoDetect ? needsWebSearch(trimmed) : false) ||
+          (webSearchEnabled && localStorage.getItem("neur-web-search-always") === "true");
+
+        // Empty assistant message (show searching state if applicable)
         const assistantMsgId = crypto.randomUUID();
         set((state) => ({
           conversations: state.conversations.map((c) =>
@@ -173,12 +182,37 @@ export const useChatStore = create<ChatStore>()(
                       timestamp: Date.now(),
                       model: modelId,
                       isStreaming: true,
+                      isSearching: shouldSearch,
                     },
                   ],
                 }
           ),
           isStreaming: true,
         }));
+
+        if (shouldSearch) {
+          try {
+            searchSources = await searchWeb(trimmed);
+            searchContext = buildSearchContext(searchSources, trimmed);
+          } catch (err: unknown) {
+            const msg = (err as Error)?.message ?? "Web search failed.";
+            // Don't abort — just warn and continue without search context
+            console.warn("[web-search]", msg);
+            searchSources = [];
+          }
+          // Clear searching flag
+          set((state) => ({
+            conversations: state.conversations.map((c) => {
+              if (c.id !== convId) return c;
+              return {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === assistantMsgId ? { ...m, isSearching: false } : m
+                ),
+              };
+            }),
+          }));
+        }
 
         // Build history
         const conv = get().conversations.find((c) => c.id === convId)!;
@@ -200,7 +234,7 @@ When the user asks you to create, generate, or export CSV data, always output th
 column1,column2,column3
 value1,value2,value3
 \`\`\`
-${hasFileAttachments ? "\nThe user has attached files to this conversation. File contents are provided in <file> tags. Read and analyse the full content of attached files to answer questions about them. You can reference specific parts, summarise, transform, or extract data from these files as requested." : ""}`,
+${hasFileAttachments ? "\nThe user has attached files to this conversation. File contents are provided in <file> tags. Read and analyse the full content of attached files to answer questions about them. You can reference specific parts, summarise, transform, or extract data from these files as requested." : ""}${searchContext ? `\n\n${searchContext}` : ""}`,
         };
         const history = [systemMessage, ...conv.messages
           .filter(
@@ -273,6 +307,20 @@ ${hasFileAttachments ? "\nThe user has attached files to this conversation. File
           }
         } finally {
           get()._finaliseMessage(convId!, assistantMsgId);
+          // Attach search sources if any
+          if (searchSources.length > 0) {
+            set((state) => ({
+              conversations: state.conversations.map((c) => {
+                if (c.id !== convId) return c;
+                return {
+                  ...c,
+                  messages: c.messages.map((m) =>
+                    m.id === assistantMsgId ? { ...m, sources: searchSources } : m
+                  ),
+                };
+              }),
+            }));
+          }
           set({ isStreaming: false, _abortController: null });
         }
       },
