@@ -44,5 +44,11 @@ export function buildSearchContext(results: SearchSource[], query: string): stri
   const snippets = results
     .map((r, i) => `[${i + 1}] ${r.title}\nURL: ${r.url}\n${r.description}`)
     .join("\n\n");
-  return `The user's question may require current information. Here are recent web search results for "${query}":\n\n${snippets}\n\nUse these results to inform your answer. Cite sources by number (e.g. [1]) where relevant. Do NOT say you cannot access the web — the search results above are real and current.`;
+  return `IMPORTANT: A live web search was just performed for the user's latest message. These are REAL, CURRENT search results — use them to answer. Do NOT say you cannot access the web or provide hypothetical/example data. Extract and present the actual information from these results.
+
+Search query: "${query}"
+
+${snippets}
+
+Instructions: Answer using ONLY the information from these search results. Cite sources by number (e.g. [1]). If the results contain specific data (temperatures, names, dates, prices), include those exact values in your answer.`;
 }

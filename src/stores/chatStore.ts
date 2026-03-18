@@ -235,9 +235,9 @@ When the user asks you to create, generate, or export CSV data, always output th
 column1,column2,column3
 value1,value2,value3
 \`\`\`
-${hasFileAttachments ? "\nThe user has attached files to this conversation. File contents are provided in <file> tags. Read and analyse the full content of attached files to answer questions about them. You can reference specific parts, summarise, transform, or extract data from these files as requested." : ""}${searchContext ? `\n\n${searchContext}` : ""}`,
+${hasFileAttachments ? "\nThe user has attached files to this conversation. File contents are provided in <file> tags. Read and analyse the full content of attached files to answer questions about them. You can reference specific parts, summarise, transform, or extract data from these files as requested." : ""}`,
         };
-        const history = [systemMessage, ...conv.messages
+        const pastMessages = conv.messages
           .filter(
             (m) =>
               (m.role === "user" || m.role === "assistant") &&
@@ -277,7 +277,25 @@ ${hasFileAttachments ? "\nThe user has attached files to this conversation. File
               ollamaMsg.content = fileContext + "\n\n" + ollamaMsg.content;
             }
             return ollamaMsg;
-          })];
+          });
+
+        // Assemble final history: system prompt, past messages, then
+        // inject fresh search context right before the latest user message
+        // so the LLM prioritises it over older conversation context.
+        const history: any[] = [systemMessage];
+        if (searchContext) {
+          // Insert all messages except the last one (current user msg)
+          const allButLast = pastMessages.slice(0, -1);
+          const lastMsg = pastMessages[pastMessages.length - 1];
+          history.push(...allButLast);
+          history.push({
+            role: 'system' as const,
+            content: searchContext,
+          });
+          if (lastMsg) history.push(lastMsg);
+        } else {
+          history.push(...pastMessages);
+        }
 
         // Stream
         const ac = new AbortController();
