@@ -1,5 +1,6 @@
 mod auth;
 mod commands;
+mod search;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -101,6 +102,7 @@ pub fn run() {
             auth::check_first_launch,
             auth::authenticate_biometric,
             auth::mark_launched,
+            search::web_search,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
