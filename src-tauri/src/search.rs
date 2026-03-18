@@ -8,6 +8,8 @@ pub struct SearchResult {
     pub title: String,
     pub url: String,
     pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_content: Option<String>,
 }
 
 fn build_client() -> reqwest::Client {
@@ -28,23 +30,94 @@ fn build_client() -> reqwest::Client {
         .unwrap_or_default()
 }
 
+/// Extract readable text content from a web page HTML
+fn extract_page_text(html: &str) -> String {
+    let document = Html::parse_document(html);
+
+    // Remove script, style, nav, header, footer elements
+    let body_sel = Selector::parse("article, main, .content, .post-content, .entry-content, .article-body, [role='main'], body").unwrap();
+
+    let mut text = String::new();
+    for el in document.select(&body_sel) {
+        for txt in el.text() {
+            let trimmed = txt.trim();
+            if !trimmed.is_empty() {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                text.push_str(trimmed);
+            }
+        }
+        // Use the first matching container (most specific first)
+        if text.len() > 200 {
+            break;
+        }
+    }
+
+    // Truncate to ~800 words to fit in context
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() > 800 {
+        words[..800].join(" ") + "..."
+    } else {
+        words.join(" ")
+    }
+}
+
+/// Fetch page content for a single URL
+async fn fetch_page(client: &reqwest::Client, url: &str) -> Option<String> {
+    let res = client
+        .get(url)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+
+    if !res.status().is_success() {
+        return None;
+    }
+
+    let html = res.text().await.ok()?;
+    let content = extract_page_text(&html);
+    if content.len() > 50 {
+        Some(content)
+    } else {
+        None
+    }
+}
+
 #[command]
 pub async fn web_search(query: String, provider: String, api_key: Option<String>, endpoint: Option<String>) -> Result<Vec<SearchResult>, String> {
-    match provider.as_str() {
-        "duckduckgo" => search_duckduckgo(&query).await,
+    let mut results = match provider.as_str() {
+        "duckduckgo" => search_duckduckgo(&query).await?,
         "brave" => {
             let key = api_key.unwrap_or_default();
             if key.is_empty() {
                 return Err("Brave Search API key is not configured. Add it in Settings → Web Search.".into());
             }
-            search_brave(&query, &key).await
+            search_brave(&query, &key).await?
         }
         "searxng" => {
             let ep = endpoint.unwrap_or_else(|| "http://localhost:8888".into());
-            search_searxng(&query, &ep).await
+            search_searxng(&query, &ep).await?
         }
-        _ => Err(format!("Unknown search provider: {}", provider)),
+        _ => return Err(format!("Unknown search provider: {}", provider)),
+    };
+
+    // Fetch actual page content for top 3 results to provide richer context
+    if !results.is_empty() {
+        let client = build_client();
+        let fetch_count = results.len().min(3);
+        let mut futures = Vec::new();
+        for i in 0..fetch_count {
+            futures.push(fetch_page(&client, &results[i].url));
+        }
+        let contents = futures::future::join_all(futures).await;
+        for (i, content) in contents.into_iter().enumerate() {
+            results[i].page_content = content;
+        }
     }
+
+    Ok(results)
 }
 
 // Sync HTML parsing — keeps non-Send types off async boundaries
@@ -76,6 +149,7 @@ fn parse_lite_html(html: &str) -> Vec<SearchResult> {
             title: title.clone(),
             url: url.clone(),
             description: snippets.get(i).cloned().unwrap_or_default(),
+            page_content: None,
         }
     }).collect()
 }
@@ -115,6 +189,7 @@ fn parse_full_html(html: &str) -> Vec<SearchResult> {
             title: title.clone(),
             url: url.clone(),
             description: snippets.get(i).cloned().unwrap_or_default(),
+            page_content: None,
         }
     }).collect()
 }
@@ -191,7 +266,7 @@ async fn search_brave(query: &str, api_key: &str) -> Result<Vec<SearchResult>, S
                         .unwrap_or("")
                         .to_string();
                     if url.is_empty() { return None; }
-                    Some(SearchResult { title, url, description })
+                    Some(SearchResult { title, url, description, page_content: None })
                 })
                 .collect::<Vec<_>>()
         })
@@ -236,7 +311,7 @@ async fn search_searxng(query: &str, endpoint: &str) -> Result<Vec<SearchResult>
                         .unwrap_or("")
                         .to_string();
                     if url.is_empty() { return None; }
-                    Some(SearchResult { title, url, description })
+                    Some(SearchResult { title, url, description, page_content: None })
                 })
                 .collect::<Vec<_>>()
         })

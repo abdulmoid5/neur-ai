@@ -4,6 +4,7 @@ export interface SearchSource {
   title: string;
   url: string;
   description: string;
+  page_content?: string;
 }
 
 export type SearchProvider = "duckduckgo" | "brave" | "searxng";
@@ -41,14 +42,28 @@ export async function searchWeb(query: string): Promise<SearchSource[]> {
 
 export function buildSearchContext(results: SearchSource[], query: string): string {
   if (results.length === 0) return "";
+
   const snippets = results
-    .map((r, i) => `[${i + 1}] ${r.title}\nURL: ${r.url}\n${r.description}`)
-    .join("\n\n");
-  return `IMPORTANT: A live web search was just performed for the user's latest message. These are REAL, CURRENT search results — use them to answer. Do NOT say you cannot access the web or provide hypothetical/example data. Extract and present the actual information from these results.
+    .map((r, i) => {
+      let entry = `[${i + 1}] ${r.title}\nURL: ${r.url}\nSnippet: ${r.description}`;
+      if (r.page_content) {
+        entry += `\nPage content:\n${r.page_content}`;
+      }
+      return entry;
+    })
+    .join("\n\n---\n\n");
+
+  return `IMPORTANT: A live web search was just performed for the user's latest message. The actual page content from the top results has been fetched and is provided below. These are REAL, CURRENT sources.
 
 Search query: "${query}"
 
 ${snippets}
 
-Instructions: Answer using ONLY the information from these search results. Cite sources by number (e.g. [1]). If the results contain specific data (temperatures, names, dates, prices), include those exact values in your answer.`;
+RULES:
+- Answer using ONLY facts explicitly stated in the sources above.
+- Do NOT invent, guess, or hallucinate any names, numbers, dates, or details not found in the text above.
+- If a specific detail the user asked about is clearly stated in the page content, quote it directly.
+- If the sources do not contain enough information to fully answer, say what the sources DO say and provide the URLs for the user to check themselves.
+- Cite sources by number (e.g. [1]).
+- NEVER provide hypothetical or example data. Only real data from the sources.`;
 }
