@@ -52,6 +52,43 @@ renderer.blockquote = function ({ tokens }: Tokens.Blockquote): string {
   return `<blockquote class="md-blockquote">${body}</blockquote>`;
 };
 
+// Auto-link bare URLs that marked doesn't catch
+const autoLinkExtension = {
+  extensions: [
+    {
+      name: "autolink" as const,
+      level: "inline" as const,
+      start(src: string) {
+        return src.match(/https?:\/\//)?.index;
+      },
+      tokenizer(src: string) {
+        const match = src.match(
+          /^(https?:\/\/[^\s<>\])"'`,;]+[^\s<>\])"'`,;.!?])/
+        );
+        if (match) {
+          return {
+            type: "autolink",
+            raw: match[0],
+            href: match[0],
+          };
+        }
+        return undefined;
+      },
+      renderer(token: { href: string }) {
+        const href = token.href;
+        let label: string;
+        try {
+          label = new URL(href).hostname;
+        } catch {
+          label = href;
+        }
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      },
+    },
+  ],
+};
+
+marked.use(autoLinkExtension);
 marked.use({ renderer, breaks: true, gfm: true });
 
 export function useMarkdown() {
