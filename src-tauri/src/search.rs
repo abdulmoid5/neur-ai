@@ -34,23 +34,37 @@ fn build_client() -> reqwest::Client {
 fn extract_page_text(html: &str) -> String {
     let document = Html::parse_document(html);
 
-    // Remove script, style, nav, header, footer elements
-    let body_sel = Selector::parse("article, main, .content, .post-content, .entry-content, .article-body, [role='main'], body").unwrap();
+    // Tags whose text should be excluded even inside the selected container
+    let skip_tags: std::collections::HashSet<&str> =
+        ["script", "style", "nav", "footer", "header", "noscript", "iframe", "svg"]
+            .iter()
+            .copied()
+            .collect();
+
+    // Try specific content selectors first, fall back to body
+    let specific_sel = Selector::parse("article, main, .content, .post-content, .entry-content, .article-body, [role='main']").unwrap();
+    let body_sel = Selector::parse("body").unwrap();
+
+    let container = document.select(&specific_sel).next()
+        .or_else(|| document.select(&body_sel).next());
 
     let mut text = String::new();
-    for el in document.select(&body_sel) {
-        for txt in el.text() {
-            let trimmed = txt.trim();
-            if !trimmed.is_empty() {
-                if !text.is_empty() {
-                    text.push(' ');
+    if let Some(root) = container {
+        for node in root.descendants() {
+            if let Some(el) = node.value().as_element() {
+                if skip_tags.contains(el.name()) {
+                    continue;
                 }
-                text.push_str(trimmed);
             }
-        }
-        // Use the first matching container (most specific first)
-        if text.len() > 200 {
-            break;
+            if let Some(txt) = node.value().as_text() {
+                let trimmed = txt.trim();
+                if !trimmed.is_empty() {
+                    if !text.is_empty() {
+                        text.push(' ');
+                    }
+                    text.push_str(trimmed);
+                }
+            }
         }
     }
 
@@ -87,8 +101,10 @@ async fn fetch_page(client: &reqwest::Client, url: &str) -> Option<String> {
 
 #[command]
 pub async fn web_search(query: String, provider: String, api_key: Option<String>, endpoint: Option<String>) -> Result<Vec<SearchResult>, String> {
+    let client = build_client();
+
     let mut results = match provider.as_str() {
-        "duckduckgo" => search_duckduckgo(&query).await?,
+        "duckduckgo" => search_duckduckgo(&client, &query).await?,
         "brave" => {
             let key = api_key.unwrap_or_default();
             if key.is_empty() {
@@ -105,7 +121,6 @@ pub async fn web_search(query: String, provider: String, api_key: Option<String>
 
     // Fetch actual page content for top 3 results to provide richer context
     if !results.is_empty() {
-        let client = build_client();
         let fetch_count = results.len().min(3);
         let mut futures = Vec::new();
         for i in 0..fetch_count {
@@ -194,9 +209,7 @@ fn parse_full_html(html: &str) -> Vec<SearchResult> {
     }).collect()
 }
 
-async fn search_duckduckgo(query: &str) -> Result<Vec<SearchResult>, String> {
-    let client = build_client();
-
+async fn search_duckduckgo(client: &reqwest::Client, query: &str) -> Result<Vec<SearchResult>, String> {
     // Try lite endpoint first
     let params = [("q", query)];
     let res = client

@@ -1,23 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { SearchSource } from "../types/chat";
 
-export interface SearchSource {
-  title: string;
-  url: string;
-  description: string;
-  page_content?: string;
-}
+export type { SearchSource };
 
 export type SearchProvider = "duckduckgo" | "brave" | "searxng";
 
-// Keywords that suggest live/current data is needed
-const LIVE_DATA_KEYWORDS = [
-  "latest", "recent", "current", "today", "now", "right now",
-  "this week", "this month", "this year",
-  "2024", "2025", "2026", "2027",
-  "news", "update", "updated", "price", "weather", "forecast",
-  "score", "standings", "trending", "happening",
-  "just released", "announced", "launched",
-  "stock", "crypto", "bitcoin", "ethereum",
+// Keywords/patterns that suggest live/current data is needed
+const LIVE_DATA_PATTERNS: RegExp[] = [
+  /\blatest\b/, /\brecent\b/, /\bcurrent\b/, /\btoday\b/,
+  /\bright now\b/, /(?<![a-z])now(?![a-z])/,
+  /\bthis week\b/, /\bthis month\b/, /\bthis year\b/,
+  /\b202[4-9]\b/,
+  /\bnews\b/, /\bupdate[ds]?\b/, /\bprice\b/, /\bweather\b/, /\bforecast\b/,
+  /\bscores?\b/, /\bstandings\b/, /\btrending\b/, /\bhappening\b/,
+  /\bjust released\b/, /\bannounced\b/, /\blaunched\b/,
+  /\bstocks?\b/, /\bcrypto\b/, /\bbitcoin\b/, /\bethereum\b/,
 ];
 
 // Phrases that explicitly request an online search
@@ -39,17 +36,22 @@ const FACTUAL_QUERY_PATTERNS = [
   /^how (?:much|many|old|tall|far|long) /i,
 ];
 
+// Terms that indicate a coding/programming question (skip web search)
+const CODE_TERMS = /\b(function|variable|class|method|component|hook|prop|state|array|object|string|loop|callback|promise|async|await|import|export|module|typescript|javascript|react|css|html|api endpoint|error handling|syntax|parameter|argument|interface|generic|type|enum|struct|closure|iterator|regex)\b/i;
+
 export function needsWebSearch(query: string): boolean {
   const lower = query.toLowerCase();
 
-  // Check temporal/live-data keywords
-  if (LIVE_DATA_KEYWORDS.some((kw) => lower.includes(kw))) return true;
+  // Check temporal/live-data patterns
+  if (LIVE_DATA_PATTERNS.some((re) => re.test(lower))) return true;
 
   // Check explicit search requests
   if (EXPLICIT_SEARCH_PHRASES.some((phrase) => lower.includes(phrase))) return true;
 
-  // Check factual question patterns (who is X, what is Y, etc.)
-  if (FACTUAL_QUERY_PATTERNS.some((re) => re.test(query.trim()))) return true;
+  // Check factual question patterns, but skip if it looks like a coding question
+  if (FACTUAL_QUERY_PATTERNS.some((re) => re.test(query.trim()))) {
+    if (!CODE_TERMS.test(query)) return true;
+  }
 
   return false;
 }

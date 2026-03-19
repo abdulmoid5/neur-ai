@@ -11,6 +11,7 @@ export interface SearchSource {
   title: string;
   url: string;
   description: string;
+  page_content?: string;
 }
 
 export interface Message {

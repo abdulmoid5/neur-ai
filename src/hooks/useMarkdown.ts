@@ -75,13 +75,23 @@ const autoLinkExtension = {
         return undefined;
       },
       renderer(token: { href: string }) {
-        const href = token.href;
+        const href = token.href
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
         let label: string;
         try {
-          label = new URL(href).hostname;
+          label = new URL(token.href).hostname;
         } catch {
-          label = href;
+          label = token.href;
         }
+        // Escape label too
+        label = label
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
         return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
       },
     },
