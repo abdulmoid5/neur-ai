@@ -15,6 +15,16 @@
     "notification:default",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
-    "notification:allow-notify"
+    "notification:allow-notify",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://html.duckduckgo.com/**" },
+        { "url": "https://lite.duckduckgo.com/**" },
+        { "url": "https://api.search.brave.com/**" },
+        { "url": "http://localhost:*/**" },
+        { "url": "http://127.0.0.1:*/**" }
+      ]
+    }
   ]
 }

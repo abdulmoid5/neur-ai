@@ -52,6 +52,53 @@ renderer.blockquote = function ({ tokens }: Tokens.Blockquote): string {
   return `<blockquote class="md-blockquote">${body}</blockquote>`;
 };
 
+// Auto-link bare URLs that marked doesn't catch
+const autoLinkExtension = {
+  extensions: [
+    {
+      name: "autolink" as const,
+      level: "inline" as const,
+      start(src: string) {
+        return src.match(/https?:\/\//)?.index;
+      },
+      tokenizer(src: string) {
+        const match = src.match(
+          /^(https?:\/\/[^\s<>\])"'`,;]+[^\s<>\])"'`,;.!?])/
+        );
+        if (match) {
+          return {
+            type: "autolink",
+            raw: match[0],
+            href: match[0],
+          };
+        }
+        return undefined;
+      },
+      renderer(token: { href: string }) {
+        const href = token.href
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+        let label: string;
+        try {
+          label = new URL(token.href).hostname;
+        } catch {
+          label = token.href;
+        }
+        // Escape label too
+        label = label
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      },
+    },
+  ],
+};
+
+marked.use(autoLinkExtension);
 marked.use({ renderer, breaks: true, gfm: true });
 
 export function useMarkdown() {

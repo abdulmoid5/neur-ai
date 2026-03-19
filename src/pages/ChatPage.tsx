@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import TextareaAutosize from "react-textarea-autosize";
 import { formatDistanceToNow } from "date-fns";
 import { InfographicGenerator } from "../components/InfographicGenerator";
+import { SourceCards } from "../components/SourceCards";
 import {
   SquarePen,
   ArrowUp,
@@ -22,6 +23,7 @@ import {
   Search,
   Bug,
   FileDown,
+  Globe,
 } from "lucide-react";
 import { useChatStore } from "../stores/chatStore";
 import { useModelStore } from "../stores/modelStore";
@@ -668,7 +670,27 @@ export function ChatPage() {
                 </div>
 
                 {/* Content */}
-                {message.isStreaming && message.content === "" ? (
+                {message.isSearching ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      height: 20,
+                      paddingLeft: 14,
+                      color: "var(--text-muted)",
+                      fontSize: 12,
+                    }}
+                  >
+                    <Globe size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                    <span>Searching the web…</span>
+                    <div style={{ display: "flex", gap: 3, marginLeft: 2 }}>
+                      <div className="thinking-dot" />
+                      <div className="thinking-dot" />
+                      <div className="thinking-dot" />
+                    </div>
+                  </div>
+                ) : message.isStreaming && message.content === "" ? (
                   <div
                     style={{
                       display: "flex",
@@ -693,6 +715,9 @@ export function ChatPage() {
                      !message.isError &&
                      message.content.length > 150 && (
                       <InfographicGenerator content={message.content} />
+                    )}
+                    {message.sources && message.sources.length > 0 && (
+                      <SourceCards sources={message.sources} />
                     )}
                   </>
                 )}
