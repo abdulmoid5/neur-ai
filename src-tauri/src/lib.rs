@@ -31,6 +31,60 @@ fn ensure_ai_server_running() {
     });
 }
 
+fn toggle_spotlight(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("spotlight") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+        } else {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    } else {
+        // Create the spotlight window
+        let _win = tauri::WebviewWindowBuilder::new(
+            app,
+            "spotlight",
+            tauri::WebviewUrl::App("spotlight.html".into()),
+        )
+        .title("Neur Spotlight")
+        .inner_size(680.0, 72.0)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .resizable(false)
+        .skip_taskbar(true)
+        .center()
+        .visible_on_all_workspaces(true)
+        .build()
+        .ok();
+    }
+}
+
+#[tauri::command]
+fn hide_spotlight(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("spotlight") {
+        let _ = win.hide();
+    }
+}
+
+#[tauri::command]
+fn resize_spotlight(app: tauri::AppHandle, height: f64) {
+    if let Some(win) = app.get_webview_window("spotlight") {
+        let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: 680.0,
+            height,
+        }));
+    }
+}
+
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -38,6 +92,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        let _ = shortcut; // We only register one shortcut
+                        toggle_spotlight(app);
+                    }
+                })
+                .build(),
+        )
         .setup(|app| {
             ensure_ai_server_running();
 
@@ -49,14 +113,23 @@ pub fn run() {
                 )?;
             }
 
+            // Register global shortcut: Cmd+Shift+Space
+            use tauri_plugin_global_shortcut::GlobalShortcutExt;
+            app.global_shortcut().register("CmdOrCtrl+Shift+Space")?;
+
             // Set up system tray
             let open_item =
                 MenuItem::with_id(app, "open", "Open Neur", true, None::<&str>)?;
             let new_chat_item =
                 MenuItem::with_id(app, "new_chat", "New Chat", true, None::<&str>)?;
+            let spotlight_item =
+                MenuItem::with_id(app, "spotlight", "Spotlight", true, None::<&str>)?;
             let quit_item =
                 MenuItem::with_id(app, "quit", "Quit Neur", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &new_chat_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&open_item, &new_chat_item, &spotlight_item, &quit_item],
+            )?;
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
@@ -84,6 +157,9 @@ pub fn run() {
                             let _ = w.emit("new-chat", ());
                         }
                     }
+                    "spotlight" => {
+                        toggle_spotlight(app);
+                    }
                     "quit" => std::process::exit(0),
                     _ => {}
                 })
@@ -103,6 +179,9 @@ pub fn run() {
             auth::authenticate_biometric,
             auth::mark_launched,
             search::web_search,
+            hide_spotlight,
+            resize_spotlight,
+            show_main_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

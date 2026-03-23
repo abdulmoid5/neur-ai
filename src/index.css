@@ -448,6 +448,35 @@ body.is-streaming .workspace-header {
   border-color: #E4E4EC !important;
 }
 
+/* ─── Spotlight overlay ──────────────────────────────────────────── */
+
+.spotlight-window body {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+/* Light mode spotlight */
+[data-theme="light"] .spotlight-container {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(124, 111, 224, 0.15) !important;
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.05) inset,
+    0 0 60px rgba(124, 111, 224, 0.04) !important;
+}
+
+[data-theme="light"] .spotlight-container input {
+  color: #0D0D1A !important;
+}
+
+[data-theme="light"] .spotlight-container input::placeholder {
+  color: #9090A8 !important;
+}
+
+[data-theme="light"] .spotlight-response {
+  color: rgba(13, 13, 26, 0.85) !important;
+}
+
 /* ─── kbd element ────────────────────────────────────────────────── */
 kbd {
   background: var(--bg-tertiary);

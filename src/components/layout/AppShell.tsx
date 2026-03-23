@@ -83,6 +83,31 @@ export function AppShell() {
     };
   }, []);
 
+  // Spotlight "Open in Neur" event
+  useEffect(() => {
+    let cancel: (() => void) | undefined;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<{ query: string }>("spotlight-open-in-app", (event) => {
+          const { query } = event.payload;
+          if (!query) return;
+          const store = useChatStore.getState();
+          const modelStore = useModelStore.getState();
+          store.newConversation();
+          useUIStore.getState().setView("chat");
+          // Send the query as a message in the new conversation
+          store.sendMessage(query, modelStore.selectedModelId);
+        })
+      )
+      .then((unlisten) => {
+        cancel = unlisten;
+      })
+      .catch(() => {});
+    return () => {
+      cancel?.();
+    };
+  }, []);
+
   return (
     <>
       <div
