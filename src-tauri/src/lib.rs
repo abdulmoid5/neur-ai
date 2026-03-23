@@ -1,5 +1,6 @@
 mod auth;
 mod commands;
+mod documents;
 mod search;
 
 use tauri::{
@@ -93,6 +94,19 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
         .plugin(
+            tauri_plugin_sql::Builder::default()
+                .add_migrations(
+                    "sqlite:neur.db",
+                    vec![tauri_plugin_sql::Migration {
+                        version: 1,
+                        description: "Initial schema: conversations, messages, documents, settings",
+                        sql: include_str!("../migrations/001_init.sql"),
+                        kind: tauri_plugin_sql::MigrationKind::Up,
+                    }],
+                )
+                .build(),
+        )
+        .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
@@ -182,6 +196,8 @@ pub fn run() {
             hide_spotlight,
             resize_spotlight,
             show_main_window,
+            documents::extract_pdf_text,
+            documents::extract_file_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

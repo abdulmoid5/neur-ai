@@ -188,7 +188,7 @@ async function streamChatOpenAI(
   const res = await fetch(`${base}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: toMLXModelName(model), messages, stream: true, max_tokens: 2048 }),
+    body: JSON.stringify({ model: toMLXModelName(model), messages, stream: true, max_tokens: 4096 }),
     signal,
   });
 
