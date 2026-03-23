@@ -18,6 +18,7 @@
     "notification:allow-notify",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
+    "sql:default",
     {
       "identifier": "http:default",
       "allow": [
