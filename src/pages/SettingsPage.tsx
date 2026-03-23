@@ -5,13 +5,14 @@ import {
   Palette,
   Keyboard,
   Globe,
+  Sparkles,
 } from "lucide-react";
 import { checkConnection } from "../lib/llm-client";
 import { applyTheme } from "../lib/theme";
 import { useChatStore } from "../stores/chatStore";
 import { useUIStore } from "../stores/uiStore";
 
-type Section = "general" | "appearance" | "keyboard" | "websearch";
+type Section = "general" | "appearance" | "keyboard" | "websearch" | "spotlight";
 
 function Toggle({
   checked,
@@ -215,6 +216,11 @@ export function SettingsPage({
     () => localStorage.getItem("neur-web-search-always") === "true"
   );
 
+  // Spotlight
+  const [spotlightEnabled, setSpotlightEnabled] = useState(
+    () => localStorage.getItem("neur-spotlight-enabled") !== "false"
+  );
+
   useEffect(() => {
     localStorage.setItem("neur-ollama-endpoint", endpoint);
   }, [endpoint]);
@@ -263,6 +269,10 @@ export function SettingsPage({
     localStorage.setItem("neur-web-search-always", String(searchAlways));
   }, [searchAlways]);
 
+  useEffect(() => {
+    localStorage.setItem("neur-spotlight-enabled", String(spotlightEnabled));
+  }, [spotlightEnabled]);
+
   const testConnection = async () => {
     const ok = await checkConnection();
     setTestResult(ok ? "ok" : "fail");
@@ -282,6 +292,7 @@ export function SettingsPage({
     { id: "appearance", label: "Appearance", Icon: Palette },
     { id: "websearch", label: "Web Search", Icon: Globe },
     { id: "keyboard", label: "Keyboard", Icon: Keyboard },
+    { id: "spotlight", label: "Spotlight", Icon: Sparkles },
   ];
 
   const shortcuts = [
@@ -293,6 +304,7 @@ export function SettingsPage({
     { action: "Open settings", keys: ["\u2318", ","] },
     { action: "Focus input", keys: ["/"] },
     { action: "Copy last response", keys: ["\u2014"] },
+    { action: "Spotlight overlay", keys: ["\u2318", "\u21E7", "Space"] },
   ];
 
   return (
@@ -837,6 +849,89 @@ export function SettingsPage({
                   checked={searchAlways}
                   onChange={setSearchAlways}
                 />
+              </SettingRow>
+            </>
+          )}
+
+          {section === "spotlight" && (
+            <>
+              <h2
+                style={{
+                  fontSize: 16,
+                  fontWeight: 600,
+                  letterSpacing: -0.3,
+                  marginBottom: 4,
+                  color: "var(--text-primary)",
+                }}
+              >
+                Spotlight
+              </h2>
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "var(--text-muted)",
+                  paddingBottom: 16,
+                  borderBottom: "1px solid var(--border-subtle)",
+                  marginBottom: 20,
+                }}
+              >
+                Quick-access AI overlay from anywhere on your Mac.
+              </p>
+
+              <SettingRow
+                label="Enable Spotlight"
+                sublabel="Press Cmd+Shift+Space to open the overlay from anywhere"
+              >
+                <Toggle
+                  checked={spotlightEnabled}
+                  onChange={setSpotlightEnabled}
+                />
+              </SettingRow>
+
+              <SettingRow
+                label="Hotkey"
+                sublabel="Global keyboard shortcut to toggle the overlay"
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 4,
+                    alignItems: "center",
+                  }}
+                >
+                  <kbd>{"\u2318"}</kbd>
+                  <kbd>{"\u21E7"}</kbd>
+                  <kbd>Space</kbd>
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                label="Behaviour"
+                sublabel="Keyboard shortcuts in the overlay"
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--text-muted)",
+                    lineHeight: 1.8,
+                    textAlign: "right",
+                  }}
+                >
+                  <div>
+                    <kbd>Enter</kbd> Send query
+                  </div>
+                  <div>
+                    <kbd>{"\u2318"}</kbd>
+                    <kbd>Enter</kbd> Open in Neur
+                  </div>
+                  <div>
+                    <kbd>Esc</kbd> Dismiss
+                  </div>
+                  <div>
+                    <kbd>{"\u2191"}</kbd>
+                    <kbd>{"\u2193"}</kbd> History
+                  </div>
+                </div>
               </SettingRow>
             </>
           )}
