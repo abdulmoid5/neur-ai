@@ -1,1 +1,1 @@
-export type AppView = "chat" | "settings" | "models";
+export type AppView = "chat" | "settings" | "models" | "personas";

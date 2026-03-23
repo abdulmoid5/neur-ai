@@ -9,10 +9,12 @@ import {
   Square,
   SquarePen,
   Trash2,
+  UserCircle2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useChatStore } from '../stores/chatStore'
+import { usePersonaStore } from '../stores/personaStore'
 import { useUIStore } from '../stores/uiStore'
 
 interface CommandItem {
@@ -124,6 +126,15 @@ export function CommandPalette() {
           close()
         },
       },
+      {
+        id: 'personas',
+        label: 'Manage Personas',
+        Icon: UserCircle2,
+        action: () => {
+          setView('personas')
+          close()
+        },
+      },
     ],
     [
       newConversation,
@@ -135,6 +146,16 @@ export function CommandPalette() {
       addToast,
     ]
   )
+
+  const { personas, activePersonaId, setActivePersona } = usePersonaStore()
+  const { setConversationPersona } = useChatStore()
+
+  const filteredPersonas = useMemo(() => {
+    if (!query) return []
+    return personas.filter((p) =>
+      p.name.toLowerCase().includes(query.toLowerCase())
+    )
+  }, [personas, query])
 
   const filteredCommands = useMemo(
     () =>
@@ -155,14 +176,23 @@ export function CommandPalette() {
     return [...list].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   }, [conversations, query])
 
-  const totalItems = filteredCommands.length + recentConvs.length
+  const totalItems = filteredCommands.length + filteredPersonas.length + recentConvs.length
 
   const executeAt = useCallback(
     (idx: number) => {
       if (idx < filteredCommands.length) {
         filteredCommands[idx].action()
+      } else if (idx < filteredCommands.length + filteredPersonas.length) {
+        const persona = filteredPersonas[idx - filteredCommands.length]
+        if (persona) {
+          setActivePersona(persona.id)
+          const conv = activeConversation()
+          if (conv) setConversationPersona(conv.id, persona.id)
+          addToast(`Switched to ${persona.name}`, 'success')
+          close()
+        }
       } else {
-        const conv = recentConvs[idx - filteredCommands.length]
+        const conv = recentConvs[idx - filteredCommands.length - filteredPersonas.length]
         if (conv) {
           selectConversation(conv.id)
           setView('chat')
@@ -170,7 +200,7 @@ export function CommandPalette() {
         }
       }
     },
-    [filteredCommands, recentConvs, selectConversation, setView, close]
+    [filteredCommands, filteredPersonas, recentConvs, selectConversation, setView, close, setActivePersona, activeConversation, setConversationPersona, addToast]
   )
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -373,11 +403,33 @@ export function CommandPalette() {
             </>
           )}
 
+          {filteredPersonas.length > 0 && (
+            <>
+              {sectionLabel('Switch Persona')}
+              {filteredPersonas.map((persona, i) => {
+                const globalIdx = filteredCommands.length + i
+                const isActive = persona.id === activePersonaId
+                return renderRow(
+                  `persona-${persona.id}`,
+                  <span style={{ fontSize: 14 }}>{persona.icon}</span>,
+                  <span style={{ color: isActive ? 'var(--accent)' : undefined }}>
+                    {persona.name}
+                  </span>,
+                  isActive ? (
+                    <span style={{ fontSize: 10, color: 'var(--accent)' }}>Active</span>
+                  ) : null,
+                  globalIdx,
+                  () => executeAt(globalIdx)
+                )
+              })}
+            </>
+          )}
+
           {recentConvs.length > 0 && (
             <>
               {sectionLabel('Recent Chats')}
               {recentConvs.map((conv, i) => {
-                const globalIdx = filteredCommands.length + i
+                const globalIdx = filteredCommands.length + filteredPersonas.length + i
                 const isActive = conv.id === activeConversationId
                 return renderRow(
                   conv.id,
