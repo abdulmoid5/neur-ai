@@ -4,6 +4,7 @@ import {
   MessageSquare,
   Cpu,
   Settings2,
+  UserCircle2,
   X,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -353,6 +354,12 @@ export function Sidebar({
           label="Chats"
           active={currentView === "chat"}
           onClick={() => onNavigate("chat")}
+        />
+        <NavItem
+          icon={UserCircle2}
+          label="Personas"
+          active={currentView === "personas"}
+          onClick={() => onNavigate("personas")}
         />
         <NavItem
           icon={Cpu}

@@ -15,6 +15,7 @@ import {
   dbClearAllConversations,
   migrateFromLocalStorage,
 } from "../lib/database";
+import { usePersonaStore } from "./personaStore";
 import type { Message, Conversation, Attachment, SearchSource } from "../types/chat";
 
 interface ChatStore {
@@ -31,6 +32,7 @@ interface ChatStore {
   deleteConversation: (id: string) => void;
   clearConversation: () => void;
   clearAllConversations: () => void;
+  setConversationPersona: (convId: string, personaId: string) => void;
   sendMessage: (content: string, modelId: string, attachments?: Attachment[]) => Promise<void>;
   stopStreaming: () => void;
   _updateMessageContent: (convId: string, msgId: string, token: string) => void;
@@ -61,6 +63,8 @@ export const useChatStore = create<ChatStore>()(
       try {
         // Migrate localStorage data to SQLite on first run
         await migrateFromLocalStorage();
+        // Load personas
+        await usePersonaStore.getState().loadPersonas();
         // Load all conversations from SQLite
         const conversations = await dbGetAllConversations();
         set({
@@ -76,11 +80,13 @@ export const useChatStore = create<ChatStore>()(
 
     newConversation: () => {
       const id = crypto.randomUUID();
+      const personaId = usePersonaStore.getState().activePersonaId;
       const conv: Conversation = {
         id,
         title: "New Chat",
         messages: [],
         model: useModelStore.getState().selectedModelId,
+        personaId,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -90,6 +96,16 @@ export const useChatStore = create<ChatStore>()(
       }));
       dbUpsertConversation(conv).catch(console.error);
       return id;
+    },
+
+    setConversationPersona: (convId: string, personaId: string) => {
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === convId ? { ...c, personaId, updatedAt: Date.now() } : c
+        ),
+      }));
+      const conv = get().conversations.find((c) => c.id === convId);
+      if (conv) dbUpsertConversation(conv).catch(console.error);
     },
 
     selectConversation: (id: string) => {
@@ -265,15 +281,22 @@ export const useChatStore = create<ChatStore>()(
       const hasFileAttachments = conv.messages.some(
         (m) => m.attachments?.some((a) => a.type === "file")
       );
-      const systemMessage = {
-        role: "system" as const,
-        content: `You are Neur, a helpful AI assistant.
+
+      // Resolve persona system prompt
+      const persona = conv.personaId
+        ? usePersonaStore.getState().personas.find((p) => p.id === conv.personaId)
+        : usePersonaStore.getState().getActivePersona();
+      const basePrompt = persona?.systemPrompt ?? `You are Neur, a helpful AI assistant.
 Always format responses with clear markdown structure:
 - Use ## headers for sections
 - Use bullet points and numbered lists
 - Use **bold** for important terms
 - Use tables for comparisons
-- Be thorough but well-organised
+- Be thorough but well-organised`;
+
+      const systemMessage = {
+        role: "system" as const,
+        content: `${basePrompt}
 
 When the user asks you to create, generate, or export CSV data, always output the CSV content inside a \`\`\`csv code block. The user will be able to download it directly. Example:
 \`\`\`csv

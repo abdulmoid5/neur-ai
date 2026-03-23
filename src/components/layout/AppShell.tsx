@@ -4,6 +4,7 @@ import { Sidebar } from "./Sidebar";
 import { ChatPage } from "../../pages/ChatPage";
 import { SettingsPage } from "../../pages/SettingsPage";
 import { ModelsPage } from "../../pages/ModelsPage";
+import { PersonasPage } from "../../pages/PersonasPage";
 import { CommandPalette } from "../CommandPalette";
 import { ToastContainer } from "../Toast";
 import { useUIStore } from "../../stores/uiStore";
@@ -195,6 +196,21 @@ export function AppShell() {
                   }}
                 >
                   <ModelsPage />
+                </motion.div>
+              )}
+              {currentView === "personas" && (
+                <motion.div
+                  key="personas"
+                  {...pageTransition}
+                  style={{
+                    flex: 1,
+                    overflow: "hidden",
+                    display: "flex",
+                    flexDirection: "column",
+                    height: "100%",
+                  }}
+                >
+                  <PersonasPage />
                 </motion.div>
               )}
             </AnimatePresence>

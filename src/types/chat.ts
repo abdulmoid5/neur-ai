@@ -27,11 +27,23 @@ export interface Message {
   sources?: SearchSource[];
 }
 
+export interface Persona {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  systemPrompt: string;
+  isDefault: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Conversation {
   id: string;
   title: string;
   messages: Message[];
   model: string;
+  personaId?: string;
   createdAt: number;
   updatedAt: number;
 }

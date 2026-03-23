@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Conversation, Message, Attachment, SearchSource } from "../types/chat";
+import type { Conversation, Message, Attachment, SearchSource, Persona } from "../types/chat";
 
 let db: Database | null = null;
 
@@ -19,6 +19,7 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       id: string;
       title: string;
       model: string;
+      persona_id: string | null;
       created_at: number;
       updated_at: number;
     }[]
@@ -31,6 +32,7 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       id: row.id,
       title: row.title,
       model: row.model,
+      ...(row.persona_id ? { personaId: row.persona_id } : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages,
@@ -42,10 +44,10 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
 export async function dbUpsertConversation(conv: Conversation): Promise<void> {
   const conn = await getDb();
   await conn.execute(
-    `INSERT INTO conversations (id, title, model, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, updated_at=$5`,
-    [conv.id, conv.title, conv.model, conv.createdAt, conv.updatedAt]
+    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6`,
+    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt]
   );
 }
 
@@ -199,6 +201,50 @@ export async function dbSearchMessages(query: string): Promise<
       ...(r.is_error ? { isError: true } : {}),
     },
   }));
+}
+
+// ── Personas ──────────────────────────────────────────────────
+
+export async function dbGetAllPersonas(): Promise<Persona[]> {
+  const conn = await getDb();
+  const rows = await conn.select<
+    {
+      id: string;
+      name: string;
+      description: string;
+      icon: string;
+      system_prompt: string;
+      is_default: number;
+      created_at: number;
+      updated_at: number;
+    }[]
+  >("SELECT * FROM personas ORDER BY is_default DESC, name ASC");
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    icon: r.icon,
+    systemPrompt: r.system_prompt,
+    isDefault: r.is_default === 1,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function dbUpsertPersona(p: Persona): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `INSERT INTO personas (id, name, description, icon, system_prompt, is_default, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT(id) DO UPDATE SET name=$2, description=$3, icon=$4, system_prompt=$5, is_default=$6, updated_at=$8`,
+    [p.id, p.name, p.description, p.icon, p.systemPrompt, p.isDefault ? 1 : 0, p.createdAt, p.updatedAt]
+  );
+}
+
+export async function dbDeletePersona(id: string): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM personas WHERE id = $1", [id]);
 }
 
 // ── Migration from localStorage ────────────────────────────────

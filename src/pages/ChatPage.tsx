@@ -29,6 +29,7 @@ import { useChatStore } from "../stores/chatStore";
 import { useModelStore } from "../stores/modelStore";
 import { useMarkdown } from "../hooks/useMarkdown";
 import { ModelSelector } from "../components/ModelSelector";
+import { PersonaSelector } from "../components/PersonaSelector";
 import { MessageContent } from "../components/MessageContent";
 import { AttachmentStrip } from "../components/AttachmentStrip";
 import { useAttachments } from "../hooks/useAttachments";
@@ -219,6 +220,7 @@ export function ChatPage() {
         }}
       >
         <ModelSelector />
+        <PersonaSelector />
         <div style={{ flex: 1 }} />
 
         {isStreaming && (
