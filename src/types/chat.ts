@@ -68,6 +68,23 @@ export interface Template {
   updatedAt: number;
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  color?: string;
+  sortOrder: number;
+  isCollapsed: boolean;
+  createdAt: number;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+}
+
 export interface Conversation {
   id: string;
   title: string;
@@ -78,4 +95,6 @@ export interface Conversation {
   updatedAt: number;
   /** Maps parent message ID (or "__root__") to the active child message ID at each branch point. */
   activeBranches?: Record<string, string>;
+  folderId?: string | null;
+  tags?: string[]; // tag IDs
 }
