@@ -16,7 +16,14 @@ import {
   migrateFromLocalStorage,
 } from "../lib/database";
 import { usePersonaStore } from "./personaStore";
-import type { Message, Conversation, Attachment, SearchSource } from "../types/chat";
+import type { Message, MessageStats, Conversation, Attachment, SearchSource } from "../types/chat";
+
+interface StreamingStats {
+  startTime: number;
+  firstTokenTime: number | null;
+  tokenCount: number;
+  lastUpdateTime: number;
+}
 
 interface ChatStore {
   conversations: Conversation[];
@@ -25,6 +32,7 @@ interface ChatStore {
   isDbReady: boolean;
   _abortController: AbortController | null;
   scrollToMessageId: string | null;
+  streamingStats: StreamingStats | null;
 
   activeConversation: () => Conversation | undefined;
   initDb: () => Promise<void>;
@@ -56,6 +64,7 @@ export const useChatStore = create<ChatStore>()(
     isDbReady: false,
     _abortController: null,
     scrollToMessageId: null,
+    streamingStats: null,
 
     activeConversation: () => {
       const { conversations, activeConversationId } = get();
@@ -376,9 +385,12 @@ ${buildToolSystemPrompt()}`,
       // Trim history to fit model's context window
       const trimmedHistory = trimToContextWindow(modelId, history) as typeof history;
 
-      // Stream
+      // Stream — reset streaming stats
       const ac = new AbortController();
-      set({ _abortController: ac });
+      set({
+        _abortController: ac,
+        streamingStats: { startTime: Date.now(), firstTokenTime: null, tokenCount: 0, lastUpdateTime: Date.now() },
+      });
 
       try {
         await streamChat(
@@ -431,7 +443,10 @@ ${buildToolSystemPrompt()}`,
             const followUpTrimmed = trimToContextWindow(modelId, followUpHistory) as typeof followUpHistory;
 
             const ac2 = new AbortController();
-            set({ _abortController: ac2 });
+            set({
+              _abortController: ac2,
+              streamingStats: { startTime: Date.now(), firstTokenTime: null, tokenCount: 0, lastUpdateTime: Date.now() },
+            });
 
             await streamChat(
               modelId,
@@ -481,12 +496,28 @@ ${buildToolSystemPrompt()}`,
     },
 
     _updateMessageContent: (convId: string, msgId: string, token: string) => {
+      const now = Date.now();
+      const prev = get().streamingStats;
+      const stats: StreamingStats = prev
+        ? {
+            ...prev,
+            firstTokenTime: prev.firstTokenTime ?? now,
+            tokenCount: prev.tokenCount + 1,
+            lastUpdateTime: now,
+          }
+        : {
+            startTime: now,
+            firstTokenTime: now,
+            tokenCount: 1,
+            lastUpdateTime: now,
+          };
       set((state) => ({
+        streamingStats: stats,
         conversations: state.conversations.map((c) => {
           if (c.id !== convId) return c;
           return {
             ...c,
-            updatedAt: Date.now(),
+            updatedAt: now,
             messages: c.messages.map((m) =>
               m.id === msgId ? { ...m, content: m.content + token } : m
             ),
@@ -496,13 +527,30 @@ ${buildToolSystemPrompt()}`,
     },
 
     _finaliseMessage: (convId: string, msgId: string) => {
+      const ss = get().streamingStats;
+      let msgStats: MessageStats | undefined;
+      if (ss && ss.tokenCount > 0 && ss.firstTokenTime) {
+        const totalTime = (Date.now() - ss.startTime) / 1000;
+        const ttft = (ss.firstTokenTime - ss.startTime) / 1000;
+        const tokensPerSecond =
+          totalTime > 0 ? ss.tokenCount / totalTime : 0;
+        msgStats = {
+          tokensPerSecond: Math.round(tokensPerSecond * 10) / 10,
+          totalTokens: ss.tokenCount,
+          totalTime: Math.round(totalTime * 10) / 10,
+          ttft: Math.round(ttft * 1000) / 1000,
+        };
+      }
       set((state) => ({
+        streamingStats: null,
         conversations: state.conversations.map((c) => {
           if (c.id !== convId) return c;
           return {
             ...c,
             messages: c.messages.map((m) =>
-              m.id === msgId ? { ...m, isStreaming: false } : m
+              m.id === msgId
+                ? { ...m, isStreaming: false, ...(msgStats ? { stats: msgStats } : {}) }
+                : m
             ),
           };
         }),
