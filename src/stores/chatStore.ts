@@ -12,9 +12,15 @@ import {
   dbUpsertMessage,
   dbDeleteConversation,
   dbDeleteMessages,
+  dbDeleteMessagesByIds,
   dbClearAllConversations,
   migrateFromLocalStorage,
 } from "../lib/database";
+import {
+  getVisibleMessages,
+  upgradeToTree,
+  getDescendants,
+} from "../lib/branch-utils";
 import { usePersonaStore } from "./personaStore";
 import type { Message, MessageStats, Conversation, Attachment, SearchSource } from "../types/chat";
 
@@ -43,6 +49,9 @@ interface ChatStore {
   clearAllConversations: () => void;
   setConversationPersona: (convId: string, personaId: string) => void;
   sendMessage: (content: string, modelId: string, attachments?: Attachment[]) => Promise<void>;
+  editMessage: (messageId: string, newContent: string, modelId: string) => Promise<void>;
+  switchBranch: (parentId: string | "__root__", childId: string) => void;
+  deleteBranch: (messageId: string) => void;
   stopStreaming: () => void;
   setScrollToMessage: (messageId: string | null) => void;
   _updateMessageContent: (convId: string, msgId: string, token: string) => void;
@@ -212,6 +221,15 @@ export const useChatStore = create<ChatStore>()(
       let convId = get().activeConversationId;
       if (!convId) convId = get().newConversation();
 
+      // Determine parentId for tree structure
+      const existingConv = get().conversations.find((c) => c.id === convId);
+      const hasTree = existingConv?.messages.some((m) => m.parentId !== undefined) ?? false;
+      let parentId: string | null | undefined;
+      if (hasTree && existingConv) {
+        const visible = getVisibleMessages(existingConv);
+        parentId = visible.length > 0 ? visible[visible.length - 1].id : null;
+      }
+
       // User message
       const userMsg: Message = {
         id: crypto.randomUUID(),
@@ -219,6 +237,7 @@ export const useChatStore = create<ChatStore>()(
         content: trimmed,
         timestamp: Date.now(),
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
+        ...(parentId !== undefined ? { parentId } : {}),
       };
       set((state) => ({
         conversations: state.conversations.map((c) => {
@@ -259,6 +278,7 @@ export const useChatStore = create<ChatStore>()(
                     model: modelId,
                     isStreaming: true,
                     isSearching: shouldSearch,
+                    ...(parentId !== undefined ? { parentId: userMsg.id } : {}),
                   },
                 ],
               }
@@ -290,9 +310,12 @@ export const useChatStore = create<ChatStore>()(
         }));
       }
 
-      // Build history
+      // Build history — use visible thread for tree conversations
       const conv = get().conversations.find((c) => c.id === convId)!;
-      const hasFileAttachments = conv.messages.some(
+      const contextMessages = conv.messages.some((m) => m.parentId !== undefined)
+        ? getVisibleMessages(conv)
+        : conv.messages;
+      const hasFileAttachments = contextMessages.some(
         (m) => m.attachments?.some((a) => a.type === "file")
       );
 
@@ -321,7 +344,7 @@ ${hasFileAttachments ? "\nThe user has attached files to this conversation. File
 
 ${buildToolSystemPrompt()}`,
       };
-      const pastMessages = conv.messages
+      const pastMessages = contextMessages
         .filter(
           (m) =>
             (m.role === "user" || m.role === "assistant") &&
@@ -493,6 +516,239 @@ ${buildToolSystemPrompt()}`,
         // Persist to SQLite after stream completes
         get()._persistConversation(convId!);
       }
+    },
+
+    editMessage: async (messageId: string, newContent: string, modelId: string) => {
+      const trimmed = newContent.trim();
+      if (!trimmed) return;
+      if (get().isStreaming) return;
+
+      const convId = get().activeConversationId;
+      if (!convId) return;
+
+      // Upgrade legacy flat conversation to tree structure
+      const conv = get().conversations.find((c) => c.id === convId);
+      if (!conv) return;
+      const hasTree = conv.messages.some((m) => m.parentId !== undefined);
+      if (!hasTree) {
+        const upgraded = upgradeToTree(conv.messages);
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id !== convId ? c : { ...c, messages: upgraded, activeBranches: c.activeBranches ?? {} }
+          ),
+        }));
+      }
+
+      // Get the edited message to find its parentId
+      const freshConv = get().conversations.find((c) => c.id === convId)!;
+      const editedMsg = freshConv.messages.find((m) => m.id === messageId);
+      if (!editedMsg) return;
+      const branchParentId = editedMsg.parentId ?? null;
+
+      // Create new user message as sibling of the edited one
+      const newUserMsg: Message = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: trimmed,
+        timestamp: Date.now(),
+        parentId: branchParentId,
+        ...(editedMsg.attachments ? { attachments: editedMsg.attachments } : {}),
+      };
+
+      // Update activeBranches to show the new branch
+      const branchKey = branchParentId ?? "__root__";
+      set((state) => ({
+        conversations: state.conversations.map((c) => {
+          if (c.id !== convId) return c;
+          return {
+            ...c,
+            messages: [...c.messages, newUserMsg],
+            activeBranches: { ...(c.activeBranches ?? {}), [branchKey]: newUserMsg.id },
+            updatedAt: Date.now(),
+          };
+        }),
+      }));
+
+      // Create assistant placeholder as child of new user message
+      const assistantMsgId = crypto.randomUUID();
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id !== convId
+            ? c
+            : {
+                ...c,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: assistantMsgId,
+                    role: "assistant" as const,
+                    content: "",
+                    timestamp: Date.now(),
+                    model: modelId,
+                    isStreaming: true,
+                    parentId: newUserMsg.id,
+                  },
+                ],
+              }
+        ),
+        isStreaming: true,
+      }));
+
+      // Build context: walk up the tree from the new user message
+      const updatedConv = get().conversations.find((c) => c.id === convId)!;
+      const visibleMsgs = getVisibleMessages(updatedConv);
+      const hasFileAttachments = visibleMsgs.some(
+        (m) => m.attachments?.some((a) => a.type === "file")
+      );
+
+      const persona = updatedConv.personaId
+        ? usePersonaStore.getState().personas.find((p) => p.id === updatedConv.personaId)
+        : usePersonaStore.getState().getActivePersona();
+      const basePrompt = persona?.systemPrompt ?? `You are Neur, a helpful AI assistant.
+Always format responses with clear markdown structure:
+- Use ## headers for sections
+- Use bullet points and numbered lists
+- Use **bold** for important terms
+- Use tables for comparisons
+- Be thorough but well-organised`;
+
+      const systemMessage = {
+        role: "system" as const,
+        content: `${basePrompt}
+
+When the user asks you to create, generate, or export CSV data, always output the CSV content inside a \`\`\`csv code block. The user will be able to download it directly. Example:
+\`\`\`csv
+column1,column2,column3
+value1,value2,value3
+\`\`\`
+${hasFileAttachments ? "\nThe user has attached files to this conversation. File contents are provided in <file> tags. Read and analyse the full content of attached files to answer questions about them. You can reference specific parts, summarise, transform, or extract data from these files as requested." : ""}
+
+${buildToolSystemPrompt()}`,
+      };
+
+      const pastMessages = visibleMsgs
+        .filter(
+          (m) =>
+            (m.role === "user" || m.role === "assistant") &&
+            !m.isError &&
+            m.id !== assistantMsgId &&
+            (m.content.length > 0 || (m.attachments && m.attachments.length > 0))
+        )
+        .map((m) => {
+          const ollamaMsg: any = {
+            role: m.role as "user" | "assistant",
+            content: m.content,
+          };
+          if (m.attachments?.some((a) => a.type === "image")) {
+            ollamaMsg.images = m.attachments
+              .filter((a) => a.type === "image")
+              .map((a) => a.data);
+          }
+          if (m.attachments?.some((a) => a.type === "file")) {
+            const fileContext = m.attachments
+              .filter((a) => a.type === "file")
+              .map((a) => {
+                let content: string;
+                try {
+                  content = decodeURIComponent(escape(atob(a.data)));
+                } catch {
+                  try { content = atob(a.data); } catch { content = "[Unable to decode file content]"; }
+                }
+                return `<file name="${a.name}">\n${content}\n</file>`;
+              })
+              .join("\n\n");
+            ollamaMsg.content = fileContext + "\n\n" + ollamaMsg.content;
+          }
+          return ollamaMsg;
+        });
+
+      const history: any[] = [systemMessage, ...pastMessages];
+      const trimmedHistory = trimToContextWindow(modelId, history) as typeof history;
+
+      // Stream response
+      const ac = new AbortController();
+      set({
+        _abortController: ac,
+        streamingStats: { startTime: Date.now(), firstTokenTime: null, tokenCount: 0, lastUpdateTime: Date.now() },
+      });
+
+      try {
+        await streamChat(
+          modelId,
+          trimmedHistory,
+          (token) => get()._updateMessageContent(convId, assistantMsgId, token),
+          ac.signal
+        );
+      } catch (err: unknown) {
+        const error = err as Error;
+        if (error?.name !== "AbortError") {
+          get()._addSystemMessage(error?.message ?? "An unexpected error occurred.", true);
+        }
+      } finally {
+        get()._finaliseMessage(convId, assistantMsgId);
+        set({ isStreaming: false, _abortController: null });
+        get()._persistConversation(convId);
+      }
+    },
+
+    switchBranch: (parentId: string | "__root__", childId: string) => {
+      const convId = get().activeConversationId;
+      if (!convId) return;
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id !== convId
+            ? c
+            : {
+                ...c,
+                activeBranches: { ...(c.activeBranches ?? {}), [parentId]: childId },
+                updatedAt: Date.now(),
+              }
+        ),
+      }));
+      // Persist the branch switch
+      const conv = get().conversations.find((c) => c.id === convId);
+      if (conv) dbUpsertConversation(conv).catch(console.error);
+    },
+
+    deleteBranch: (messageId: string) => {
+      const convId = get().activeConversationId;
+      if (!convId) return;
+      const conv = get().conversations.find((c) => c.id === convId);
+      if (!conv) return;
+
+      // Find all descendants of this message (including the message itself)
+      const toDelete = getDescendants(conv.messages, messageId);
+      const deletedMsg = conv.messages.find((m) => m.id === messageId);
+      if (!deletedMsg) return;
+
+      // Find siblings to switch to after deletion
+      const parentId = deletedMsg.parentId ?? null;
+      const branchKey = parentId ?? "__root__";
+      const siblings = conv.messages.filter(
+        (m) => !toDelete.has(m.id) && (parentId === null ? (m.parentId === null || m.parentId === undefined) : m.parentId === parentId)
+      );
+
+      const newBranches = { ...(conv.activeBranches ?? {}) };
+      if (siblings.length > 0) {
+        newBranches[branchKey] = siblings[0].id;
+      } else {
+        delete newBranches[branchKey];
+      }
+
+      const remainingMessages = conv.messages.filter((m) => !toDelete.has(m.id));
+
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id !== convId
+            ? c
+            : { ...c, messages: remainingMessages, activeBranches: newBranches, updatedAt: Date.now() }
+        ),
+      }));
+
+      // Persist
+      dbDeleteMessagesByIds(Array.from(toDelete)).catch(console.error);
+      const updated = get().conversations.find((c) => c.id === convId);
+      if (updated) dbUpsertConversation(updated).catch(console.error);
     },
 
     _updateMessageContent: (convId: string, msgId: string, token: string) => {

@@ -22,12 +22,17 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       persona_id: string | null;
       created_at: number;
       updated_at: number;
+      active_branches: string | null;
     }[]
   >("SELECT * FROM conversations ORDER BY updated_at DESC");
 
   const conversations: Conversation[] = [];
   for (const row of rows) {
     const messages = await dbGetMessages(row.id);
+    let activeBranches: Record<string, string> = {};
+    if (row.active_branches) {
+      try { activeBranches = JSON.parse(row.active_branches); } catch { /* ignore */ }
+    }
     conversations.push({
       id: row.id,
       title: row.title,
@@ -36,6 +41,7 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages,
+      activeBranches,
     });
   }
   return conversations;
@@ -44,10 +50,10 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
 export async function dbUpsertConversation(conv: Conversation): Promise<void> {
   const conn = await getDb();
   await conn.execute(
-    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6`,
-    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt]
+    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at, active_branches)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6, active_branches=$7`,
+    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt, JSON.stringify(conv.activeBranches ?? {})]
   );
 }
 
@@ -78,6 +84,7 @@ export async function dbGetMessages(conversationId: string): Promise<Message[]> 
       attachments: string | null;
       sources: string | null;
       sort_order: number;
+      parent_id: string | null;
     }[]
   >(
     "SELECT * FROM messages WHERE conversation_id = $1 ORDER BY sort_order ASC",
@@ -93,6 +100,12 @@ export async function dbGetMessages(conversationId: string): Promise<Message[]> 
     };
     if (r.model) msg.model = r.model;
     if (r.is_error) msg.isError = true;
+    if (r.parent_id !== null && r.parent_id !== undefined) {
+      msg.parentId = r.parent_id;
+    } else if (r.parent_id === null) {
+      // Explicitly set — this is a root message in a tree conversation
+      // We leave parentId undefined for legacy messages (before branching migration)
+    }
     if (r.attachments) {
       try {
         msg.attachments = JSON.parse(r.attachments) as Attachment[];
@@ -114,9 +127,9 @@ export async function dbUpsertMessage(
 ): Promise<void> {
   const conn = await getDb();
   await conn.execute(
-    `INSERT INTO messages (id, conversation_id, role, content, timestamp, model, is_error, attachments, sources, sort_order)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     ON CONFLICT(id) DO UPDATE SET content=$4, model=$6, is_error=$7, attachments=$8, sources=$9`,
+    `INSERT INTO messages (id, conversation_id, role, content, timestamp, model, is_error, attachments, sources, sort_order, parent_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     ON CONFLICT(id) DO UPDATE SET content=$4, model=$6, is_error=$7, attachments=$8, sources=$9, parent_id=$11`,
     [
       msg.id,
       conversationId,
@@ -128,6 +141,7 @@ export async function dbUpsertMessage(
       msg.attachments ? JSON.stringify(msg.attachments) : null,
       msg.sources ? JSON.stringify(msg.sources) : null,
       sortOrder,
+      msg.parentId ?? null,
     ]
   );
 }
@@ -137,6 +151,16 @@ export async function dbDeleteMessages(conversationId: string): Promise<void> {
   await conn.execute("DELETE FROM messages WHERE conversation_id = $1", [
     conversationId,
   ]);
+}
+
+export async function dbDeleteMessagesByIds(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const conn = await getDb();
+  const placeholders = ids.map((_, i) => `$${i + 1}`).join(",");
+  await conn.execute(
+    `DELETE FROM messages WHERE id IN (${placeholders})`,
+    ids
+  );
 }
 
 // ── Settings ───────────────────────────────────────────────────

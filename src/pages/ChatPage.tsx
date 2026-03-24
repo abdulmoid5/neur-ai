@@ -16,16 +16,22 @@ import {
   Square,
   AlertCircle,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Paperclip,
   FileText,
   Sparkles,
   Code,
   PenLine,
+  Pencil,
   Search,
   Bug,
   FileDown,
   Globe,
   LayoutTemplate,
+  Trash2,
+  Check,
+  X as XIcon,
 } from "lucide-react";
 import { useChatStore } from "../stores/chatStore";
 import { useModelStore } from "../stores/modelStore";
@@ -38,6 +44,7 @@ import { AttachmentStrip } from "../components/AttachmentStrip";
 import { LiveStreamingStats, CompletedMessageStats } from "../components/StreamingStats";
 import { useAttachments } from "../hooks/useAttachments";
 import { getModelDef } from "../lib/models";
+import { getVisibleMessages, getMessageSiblings } from "../lib/branch-utils";
 import type { Message } from "../types/chat";
 
 const SUGGESTIONS = [
@@ -144,6 +151,9 @@ export function ChatPage() {
     isStreaming,
     newConversation,
     sendMessage,
+    editMessage,
+    switchBranch,
+    deleteBranch,
     stopStreaming,
     scrollToMessageId,
     setScrollToMessage,
@@ -152,13 +162,16 @@ export function ChatPage() {
   const renderMarkdown = useMarkdown();
 
   const conv = activeConversation();
-  const messages = conv?.messages ?? [];
+  const allMessages = conv?.messages ?? [];
+  const messages = conv ? getVisibleMessages(conv) : [];
 
   const [inputValue, setInputValue] = useState("");
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [showPill, setShowPill] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editContent, setEditContent] = useState("");
 
   const { attachments, addFiles, remove, clear } = useAttachments();
 
@@ -203,6 +216,33 @@ export function ChatPage() {
     }
     setScrollToMessage(null);
   }, [scrollToMessageId, setScrollToMessage]);
+
+  // Keyboard shortcuts for branch navigation
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      if (!conv || isStreaming) return;
+
+      // Find the first message in the visible thread that has siblings
+      const visible = getVisibleMessages(conv);
+      for (const msg of visible) {
+        const { siblings, currentIndex } = getMessageSiblings(allMessages, msg.id);
+        if (siblings.length <= 1) continue;
+
+        const newIndex = e.key === "ArrowLeft"
+          ? Math.max(0, currentIndex - 1)
+          : Math.min(siblings.length - 1, currentIndex + 1);
+        if (newIndex !== currentIndex) {
+          const parentKey = msg.parentId ?? "__root__";
+          switchBranch(parentKey, siblings[newIndex].id);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [conv, allMessages, isStreaming, switchBranch]);
 
   const handleScroll = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -560,8 +600,13 @@ export function ChatPage() {
           }}
         >
           {messages.map((message) => {
+            // Branch navigation helper for this message
+            const siblingInfo = getMessageSiblings(allMessages, message.id);
+            const hasSiblings = siblingInfo.siblings.length > 1;
+
             // ── USER ──
             if (message.role === "user") {
+              const isEditing = editingMessageId === message.id;
               return (
                 <div
                   key={message.id}
@@ -573,97 +618,291 @@ export function ChatPage() {
                   }}
                 >
                   <div
+                    className="group"
                     style={{
                       position: "relative",
                       maxWidth: "70%",
                     }}
                   >
-                    <div
-                      className="selectable"
-                      style={{
-                        background: "linear-gradient(135deg, #7C6FE0, #9F6FE0)",
-                        color: "white",
-                        borderRadius: "16px 16px 4px 16px",
-                        padding: "11px 16px",
-                        fontSize: 13,
-                        lineHeight: 1.6,
-                        whiteSpace: "pre-wrap",
-                        wordBreak: "break-word",
-                        boxShadow: "0 4px 20px rgba(124,111,224,0.3)",
-                      }}
-                    >
-                      {message.attachments && message.attachments.length > 0 && (
-                        <div style={{ marginBottom: message.content ? 8 : 0 }}>
-                          {message.attachments.filter((a) => a.type === "image").length > 0 && (
-                            <div
-                              style={{
-                                display: "grid",
-                                gridTemplateColumns:
-                                  message.attachments.filter((a) => a.type === "image").length > 1
-                                    ? "1fr 1fr"
-                                    : "1fr",
-                                gap: 4,
-                                marginBottom: 6,
-                              }}
-                            >
+                    {/* Branch navigation */}
+                    {hasSiblings && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "flex-end",
+                          gap: 4,
+                          marginBottom: 4,
+                        }}
+                      >
+                        <button
+                          onClick={() => {
+                            if (siblingInfo.currentIndex > 0) {
+                              const prev = siblingInfo.siblings[siblingInfo.currentIndex - 1];
+                              switchBranch(message.parentId ?? "__root__", prev.id);
+                            }
+                          }}
+                          disabled={siblingInfo.currentIndex <= 0}
+                          style={{
+                            width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                            borderRadius: "var(--radius-sm)", background: "rgba(255,255,255,0.06)",
+                            border: "1px solid var(--border)", color: siblingInfo.currentIndex > 0 ? "var(--text-secondary)" : "var(--text-muted)",
+                            cursor: siblingInfo.currentIndex > 0 ? "pointer" : "default", fontSize: 10,
+                            opacity: siblingInfo.currentIndex > 0 ? 1 : 0.4,
+                          }}
+                        >
+                          <ChevronLeft size={11} />
+                        </button>
+                        <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "'Geist Mono', monospace", minWidth: 28, textAlign: "center" }}>
+                          {siblingInfo.currentIndex + 1}/{siblingInfo.siblings.length}
+                        </span>
+                        <button
+                          onClick={() => {
+                            if (siblingInfo.currentIndex < siblingInfo.siblings.length - 1) {
+                              const next = siblingInfo.siblings[siblingInfo.currentIndex + 1];
+                              switchBranch(message.parentId ?? "__root__", next.id);
+                            }
+                          }}
+                          disabled={siblingInfo.currentIndex >= siblingInfo.siblings.length - 1}
+                          style={{
+                            width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                            borderRadius: "var(--radius-sm)", background: "rgba(255,255,255,0.06)",
+                            border: "1px solid var(--border)",
+                            color: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? "var(--text-secondary)" : "var(--text-muted)",
+                            cursor: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? "pointer" : "default", fontSize: 10,
+                            opacity: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? 1 : 0.4,
+                          }}
+                        >
+                          <ChevronRight size={11} />
+                        </button>
+                        {siblingInfo.siblings.length > 1 && (
+                          <button
+                            onClick={() => {
+                              if (confirm("Delete this branch?")) deleteBranch(message.id);
+                            }}
+                            style={{
+                              width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                              borderRadius: "var(--radius-sm)", background: "transparent",
+                              border: "none", color: "var(--text-muted)", cursor: "pointer",
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.color = "var(--danger)"; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}
+                            title="Delete this branch"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Edit button — visible on hover */}
+                    {!isEditing && !isStreaming && (
+                      <button
+                        className="opacity-0 group-hover:opacity-100"
+                        onClick={() => {
+                          setEditingMessageId(message.id);
+                          setEditContent(message.content);
+                        }}
+                        style={{
+                          position: "absolute",
+                          left: -32,
+                          top: hasSiblings ? 28 : 4,
+                          width: 24,
+                          height: 24,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: "var(--radius-sm)",
+                          background: "rgba(255,255,255,0.06)",
+                          border: "1px solid var(--border)",
+                          color: "var(--text-muted)",
+                          cursor: "pointer",
+                          transition: "opacity 100ms ease, color 100ms ease, background 100ms ease",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.color = "var(--accent)";
+                          e.currentTarget.style.background = "rgba(124,111,224,0.1)";
+                          e.currentTarget.style.borderColor = "rgba(124,111,224,0.3)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.color = "var(--text-muted)";
+                          e.currentTarget.style.background = "rgba(255,255,255,0.06)";
+                          e.currentTarget.style.borderColor = "var(--border)";
+                        }}
+                        title="Edit message"
+                      >
+                        <Pencil size={11} />
+                      </button>
+                    )}
+
+                    {isEditing ? (
+                      /* Inline editor */
+                      <div
+                        style={{
+                          background: "rgba(255,255,255,0.06)",
+                          border: "1px solid rgba(124,111,224,0.3)",
+                          borderRadius: "16px 16px 4px 16px",
+                          padding: "8px 12px",
+                          boxShadow: "0 0 0 3px rgba(124,111,224,0.08)",
+                        }}
+                      >
+                        <TextareaAutosize
+                          autoFocus
+                          value={editContent}
+                          onChange={(e) => setEditContent(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              const content = editContent.trim();
+                              if (content && content !== message.content) {
+                                editMessage(message.id, content, selectedModelId);
+                              }
+                              setEditingMessageId(null);
+                            }
+                            if (e.key === "Escape") {
+                              setEditingMessageId(null);
+                            }
+                          }}
+                          minRows={1}
+                          maxRows={8}
+                          style={{
+                            width: "100%",
+                            resize: "none",
+                            background: "transparent",
+                            border: "none",
+                            outline: "none",
+                            fontSize: 13,
+                            lineHeight: 1.6,
+                            color: "var(--text-primary)",
+                            fontFamily: "inherit",
+                          }}
+                        />
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 4, marginTop: 4 }}>
+                          <button
+                            onClick={() => setEditingMessageId(null)}
+                            style={{
+                              height: 26, padding: "0 10px", borderRadius: "var(--radius-sm)",
+                              background: "rgba(255,255,255,0.06)", border: "1px solid var(--border)",
+                              color: "var(--text-secondary)", fontSize: 11, cursor: "pointer",
+                              display: "flex", alignItems: "center", gap: 4,
+                            }}
+                          >
+                            <XIcon size={10} /> Cancel
+                          </button>
+                          <button
+                            onClick={() => {
+                              const content = editContent.trim();
+                              if (content && content !== message.content) {
+                                editMessage(message.id, content, selectedModelId);
+                              }
+                              setEditingMessageId(null);
+                            }}
+                            disabled={!editContent.trim() || editContent.trim() === message.content}
+                            style={{
+                              height: 26, padding: "0 10px", borderRadius: "var(--radius-sm)",
+                              background: editContent.trim() && editContent.trim() !== message.content
+                                ? "linear-gradient(135deg, #7C6FE0, #9F6FE0)" : "rgba(255,255,255,0.06)",
+                              border: "none",
+                              color: editContent.trim() && editContent.trim() !== message.content ? "white" : "var(--text-muted)",
+                              fontSize: 11, cursor: "pointer",
+                              display: "flex", alignItems: "center", gap: 4,
+                            }}
+                          >
+                            <Check size={10} /> Submit
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      /* Normal message display */
+                      <>
+                        <div
+                          className="selectable"
+                          style={{
+                            background: "linear-gradient(135deg, #7C6FE0, #9F6FE0)",
+                            color: "white",
+                            borderRadius: "16px 16px 4px 16px",
+                            padding: "11px 16px",
+                            fontSize: 13,
+                            lineHeight: 1.6,
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                            boxShadow: "0 4px 20px rgba(124,111,224,0.3)",
+                          }}
+                        >
+                          {message.attachments && message.attachments.length > 0 && (
+                            <div style={{ marginBottom: message.content ? 8 : 0 }}>
+                              {message.attachments.filter((a) => a.type === "image").length > 0 && (
+                                <div
+                                  style={{
+                                    display: "grid",
+                                    gridTemplateColumns:
+                                      message.attachments.filter((a) => a.type === "image").length > 1
+                                        ? "1fr 1fr"
+                                        : "1fr",
+                                    gap: 4,
+                                    marginBottom: 6,
+                                  }}
+                                >
+                                  {message.attachments
+                                    .filter((a) => a.type === "image")
+                                    .map((a) => (
+                                      <img
+                                        key={a.id}
+                                        src={`data:${a.mimeType};base64,${a.data}`}
+                                        style={{
+                                          width: "100%",
+                                          maxHeight: 200,
+                                          objectFit: "cover",
+                                          borderRadius: "var(--radius-sm)",
+                                        }}
+                                      />
+                                    ))}
+                                </div>
+                              )}
                               {message.attachments
-                                .filter((a) => a.type === "image")
+                                .filter((a) => a.type === "file")
                                 .map((a) => (
-                                  <img
+                                  <div
                                     key={a.id}
-                                    src={`data:${a.mimeType};base64,${a.data}`}
                                     style={{
-                                      width: "100%",
-                                      maxHeight: 200,
-                                      objectFit: "cover",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 6,
+                                      padding: "3px 8px",
+                                      background: "rgba(255,255,255,0.15)",
+                                      border: "1px solid rgba(255,255,255,0.2)",
                                       borderRadius: "var(--radius-sm)",
+                                      fontSize: 11,
+                                      color: "white",
+                                      marginBottom: 4,
+                                      marginRight: 4,
                                     }}
-                                  />
+                                  >
+                                    <FileText size={11} />
+                                    {a.name}
+                                  </div>
                                 ))}
                             </div>
                           )}
-                          {message.attachments
-                            .filter((a) => a.type === "file")
-                            .map((a) => (
-                              <div
-                                key={a.id}
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 6,
-                                  padding: "3px 8px",
-                                  background: "rgba(255,255,255,0.15)",
-                                  border: "1px solid rgba(255,255,255,0.2)",
-                                  borderRadius: "var(--radius-sm)",
-                                  fontSize: 11,
-                                  color: "white",
-                                  marginBottom: 4,
-                                  marginRight: 4,
-                                }}
-                              >
-                                <FileText size={11} />
-                                {a.name}
-                              </div>
-                            ))}
+                          {message.content}
                         </div>
-                      )}
-                      {message.content}
-                    </div>
-                    <span
-                      style={{
-                        position: "absolute",
-                        bottom: -16,
-                        right: 0,
-                        fontSize: 10,
-                        color: "var(--text-muted)",
-                        opacity: 0.5,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {formatDistanceToNow(message.timestamp, {
-                        addSuffix: true,
-                      })}
-                    </span>
+                        <span
+                          style={{
+                            position: "absolute",
+                            bottom: -16,
+                            right: 0,
+                            fontSize: 10,
+                            color: "var(--text-muted)",
+                            opacity: 0.5,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {formatDistanceToNow(message.timestamp, {
+                            addSuffix: true,
+                          })}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -715,6 +954,61 @@ export function ChatPage() {
                 data-message-id={message.id}
                 style={{ marginBottom: 20, paddingLeft: 2 }}
               >
+                {/* Branch navigation for assistant messages */}
+                {hasSiblings && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 4,
+                      marginBottom: 6,
+                      paddingLeft: 14,
+                    }}
+                  >
+                    <button
+                      onClick={() => {
+                        if (siblingInfo.currentIndex > 0) {
+                          const prev = siblingInfo.siblings[siblingInfo.currentIndex - 1];
+                          switchBranch(message.parentId ?? "__root__", prev.id);
+                        }
+                      }}
+                      disabled={siblingInfo.currentIndex <= 0}
+                      style={{
+                        width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                        borderRadius: "var(--radius-sm)", background: "rgba(255,255,255,0.06)",
+                        border: "1px solid var(--border)",
+                        color: siblingInfo.currentIndex > 0 ? "var(--text-secondary)" : "var(--text-muted)",
+                        cursor: siblingInfo.currentIndex > 0 ? "pointer" : "default", fontSize: 10,
+                        opacity: siblingInfo.currentIndex > 0 ? 1 : 0.4,
+                      }}
+                    >
+                      <ChevronLeft size={11} />
+                    </button>
+                    <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "'Geist Mono', monospace", minWidth: 28, textAlign: "center" }}>
+                      {siblingInfo.currentIndex + 1}/{siblingInfo.siblings.length}
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (siblingInfo.currentIndex < siblingInfo.siblings.length - 1) {
+                          const next = siblingInfo.siblings[siblingInfo.currentIndex + 1];
+                          switchBranch(message.parentId ?? "__root__", next.id);
+                        }
+                      }}
+                      disabled={siblingInfo.currentIndex >= siblingInfo.siblings.length - 1}
+                      style={{
+                        width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center",
+                        borderRadius: "var(--radius-sm)", background: "rgba(255,255,255,0.06)",
+                        border: "1px solid var(--border)",
+                        color: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? "var(--text-secondary)" : "var(--text-muted)",
+                        cursor: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? "pointer" : "default", fontSize: 10,
+                        opacity: siblingInfo.currentIndex < siblingInfo.siblings.length - 1 ? 1 : 0.4,
+                      }}
+                    >
+                      <ChevronRight size={11} />
+                    </button>
+                  </div>
+                )}
+
                 {/* Header */}
                 <div
                   style={{
