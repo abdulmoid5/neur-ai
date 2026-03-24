@@ -7,6 +7,7 @@ import { ModelsPage } from "../../pages/ModelsPage";
 import { PersonasPage } from "../../pages/PersonasPage";
 import { TemplatesPage } from "../../pages/TemplatesPage";
 import { CommandPalette } from "../CommandPalette";
+import { SearchOverlay } from "../SearchOverlay";
 import { TemplatePicker } from "../TemplatePicker";
 import { ToastContainer } from "../Toast";
 import { useUIStore } from "../../stores/uiStore";
@@ -237,6 +238,7 @@ export function AppShell() {
         </div>
       </div>
       <CommandPalette />
+      <SearchOverlay />
       <TemplatePicker
         onUseTemplate={(prompt) => {
           const store = useChatStore.getState();

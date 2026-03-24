@@ -2,6 +2,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useEffect,
   useLayoutEffect,
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -143,6 +144,8 @@ export function ChatPage() {
     newConversation,
     sendMessage,
     stopStreaming,
+    scrollToMessageId,
+    setScrollToMessage,
   } = useChatStore();
   const { selectedModelId } = useModelStore();
   const renderMarkdown = useMarkdown();
@@ -172,6 +175,33 @@ export function ChatPage() {
       });
     }
   }, [messages.length, lastMsg?.content, isAtBottom]);
+
+  // Scroll to a specific message (from search)
+  useEffect(() => {
+    if (!scrollToMessageId) return;
+    const el = messagesContainerRef.current?.querySelector(
+      `[data-message-id="${scrollToMessageId}"]`
+    ) as HTMLElement | null;
+    if (el) {
+      requestAnimationFrame(() => {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.style.outline = "2px solid var(--accent)";
+        el.style.outlineOffset = "4px";
+        el.style.borderRadius = "12px";
+        el.style.transition = "outline-color 2s ease";
+        setTimeout(() => {
+          el.style.outlineColor = "transparent";
+          setTimeout(() => {
+            el.style.outline = "";
+            el.style.outlineOffset = "";
+            el.style.borderRadius = "";
+            el.style.transition = "";
+          }, 2000);
+        }, 1500);
+      });
+    }
+    setScrollToMessage(null);
+  }, [scrollToMessageId, setScrollToMessage]);
 
   const handleScroll = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -534,6 +564,7 @@ export function ChatPage() {
               return (
                 <div
                   key={message.id}
+                  data-message-id={message.id}
                   style={{
                     display: "flex",
                     justifyContent: "flex-end",
@@ -680,6 +711,7 @@ export function ChatPage() {
             return (
               <div
                 key={message.id}
+                data-message-id={message.id}
                 style={{ marginBottom: 20, paddingLeft: 2 }}
               >
                 {/* Header */}

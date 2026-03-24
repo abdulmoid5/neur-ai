@@ -23,6 +23,11 @@ interface UIStore {
   closeTemplatePicker: () => void;
   toggleTemplatePicker: () => void;
 
+  searchOverlayOpen: boolean;
+  openSearchOverlay: () => void;
+  closeSearchOverlay: () => void;
+  toggleSearchOverlay: () => void;
+
   toasts: Toast[];
   addToast: (message: string, type?: Toast["type"]) => void;
   removeToast: (id: string) => void;
@@ -43,6 +48,12 @@ export const useUIStore = create<UIStore>((set, get) => ({
   closeTemplatePicker: () => set({ templatePickerOpen: false }),
   toggleTemplatePicker: () =>
     set((s) => ({ templatePickerOpen: !s.templatePickerOpen })),
+
+  searchOverlayOpen: false,
+  openSearchOverlay: () => set({ searchOverlayOpen: true }),
+  closeSearchOverlay: () => set({ searchOverlayOpen: false }),
+  toggleSearchOverlay: () =>
+    set((s) => ({ searchOverlayOpen: !s.searchOverlayOpen })),
 
   toasts: [],
   addToast: (message, type = "default") => {
