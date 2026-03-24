@@ -10,6 +10,9 @@ export function useKeyboardShortcuts() {
     toggleTemplatePicker,
     closeTemplatePicker,
     templatePickerOpen,
+    toggleSearchOverlay,
+    closeSearchOverlay,
+    searchOverlayOpen,
     setView,
   } = useUIStore();
 
@@ -22,6 +25,10 @@ export function useKeyboardShortcuts() {
         (tag === "INPUT" || tag === "TEXTAREA") && !commandPaletteOpen;
 
       if (e.key === "Escape") {
+        if (searchOverlayOpen) {
+          closeSearchOverlay();
+          return;
+        }
         if (templatePickerOpen) {
           closeTemplatePicker();
           return;
@@ -34,6 +41,12 @@ export function useKeyboardShortcuts() {
           stopStreaming();
           return;
         }
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        toggleSearchOverlay();
         return;
       }
 
@@ -74,11 +87,14 @@ export function useKeyboardShortcuts() {
   }, [
     commandPaletteOpen,
     templatePickerOpen,
+    searchOverlayOpen,
     isStreaming,
     toggleCommandPalette,
     closeCommandPalette,
     toggleTemplatePicker,
     closeTemplatePicker,
+    toggleSearchOverlay,
+    closeSearchOverlay,
     newConversation,
     stopStreaming,
     setView,

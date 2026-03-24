@@ -24,6 +24,7 @@ interface ChatStore {
   isStreaming: boolean;
   isDbReady: boolean;
   _abortController: AbortController | null;
+  scrollToMessageId: string | null;
 
   activeConversation: () => Conversation | undefined;
   initDb: () => Promise<void>;
@@ -35,6 +36,7 @@ interface ChatStore {
   setConversationPersona: (convId: string, personaId: string) => void;
   sendMessage: (content: string, modelId: string, attachments?: Attachment[]) => Promise<void>;
   stopStreaming: () => void;
+  setScrollToMessage: (messageId: string | null) => void;
   _updateMessageContent: (convId: string, msgId: string, token: string) => void;
   _finaliseMessage: (convId: string, msgId: string) => void;
   _addSystemMessage: (text: string, isError?: boolean) => void;
@@ -53,6 +55,7 @@ export const useChatStore = create<ChatStore>()(
     isStreaming: false,
     isDbReady: false,
     _abortController: null,
+    scrollToMessageId: null,
 
     activeConversation: () => {
       const { conversations, activeConversationId } = get();
@@ -145,6 +148,8 @@ export const useChatStore = create<ChatStore>()(
       set({ conversations: [], activeConversationId: null });
       dbClearAllConversations().catch(console.error);
     },
+
+    setScrollToMessage: (messageId: string | null) => set({ scrollToMessageId: messageId }),
 
     stopStreaming: () => {
       get()._abortController?.abort();
