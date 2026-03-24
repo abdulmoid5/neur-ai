@@ -15,6 +15,7 @@ import { useChatStore } from "../../stores/chatStore";
 import { useModelStore } from "../../stores/modelStore";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import { useTemplateStore } from "../../stores/templateStore";
+import { useOrganizationStore } from "../../stores/organizationStore";
 import { initTheme } from "../../lib/theme";
 
 const pageTransition = {
@@ -46,6 +47,7 @@ export function AppShell() {
   useEffect(() => {
     useModelStore.getState().refreshModels();
     useTemplateStore.getState().loadTemplates();
+    useOrganizationStore.getState().loadAll();
 
     // Migrate old Ollama endpoint to MLX
     const savedEndpoint = localStorage.getItem("neur-ollama-endpoint");

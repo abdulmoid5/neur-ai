@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Conversation, Message, Attachment, SearchSource, Persona, Template, TemplateVariable } from "../types/chat";
+import type { Conversation, Message, Attachment, SearchSource, Persona, Template, TemplateVariable, Folder, Tag } from "../types/chat";
 
 let db: Database | null = null;
 
@@ -23,8 +23,20 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       created_at: number;
       updated_at: number;
       active_branches: string | null;
+      folder_id: string | null;
     }[]
   >("SELECT * FROM conversations ORDER BY updated_at DESC");
+
+  // Load all conversation-tag mappings in one query
+  const tagRows = await conn.select<{ conversation_id: string; tag_id: string }[]>(
+    "SELECT conversation_id, tag_id FROM conversation_tags"
+  );
+  const tagMap = new Map<string, string[]>();
+  for (const tr of tagRows) {
+    const list = tagMap.get(tr.conversation_id) ?? [];
+    list.push(tr.tag_id);
+    tagMap.set(tr.conversation_id, list);
+  }
 
   const conversations: Conversation[] = [];
   for (const row of rows) {
@@ -42,6 +54,8 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       updatedAt: row.updated_at,
       messages,
       activeBranches,
+      folderId: row.folder_id ?? null,
+      tags: tagMap.get(row.id) ?? [],
     });
   }
   return conversations;
@@ -50,10 +64,10 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
 export async function dbUpsertConversation(conv: Conversation): Promise<void> {
   const conn = await getDb();
   await conn.execute(
-    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at, active_branches)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6, active_branches=$7`,
-    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt, JSON.stringify(conv.activeBranches ?? {})]
+    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at, active_branches, folder_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6, active_branches=$7, folder_id=$8`,
+    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt, JSON.stringify(conv.activeBranches ?? {}), conv.folderId ?? null]
   );
 }
 
@@ -374,4 +388,103 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     console.error("[db] Migration from localStorage failed:", err);
     return false;
   }
+}
+
+// ── Folders ──────────────────────────────────────────────────
+
+export async function dbGetAllFolders(): Promise<Folder[]> {
+  const conn = await getDb();
+  const rows = await conn.select<
+    {
+      id: string;
+      name: string;
+      parent_id: string | null;
+      color: string | null;
+      sort_order: number;
+      is_collapsed: number;
+      created_at: number;
+    }[]
+  >("SELECT * FROM folders ORDER BY sort_order ASC, name ASC");
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    parentId: r.parent_id,
+    ...(r.color ? { color: r.color } : {}),
+    sortOrder: r.sort_order,
+    isCollapsed: r.is_collapsed === 1,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function dbUpsertFolder(f: Folder): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `INSERT INTO folders (id, name, parent_id, color, sort_order, is_collapsed, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT(id) DO UPDATE SET name=$2, parent_id=$3, color=$4, sort_order=$5, is_collapsed=$6`,
+    [f.id, f.name, f.parentId ?? null, f.color ?? null, f.sortOrder, f.isCollapsed ? 1 : 0, f.createdAt]
+  );
+}
+
+export async function dbDeleteFolder(id: string): Promise<void> {
+  const conn = await getDb();
+  // Move conversations in this folder to uncategorized
+  await conn.execute("UPDATE conversations SET folder_id = NULL WHERE folder_id = $1", [id]);
+  // Move child folders to parent
+  const folder = (await conn.select<{ parent_id: string | null }[]>(
+    "SELECT parent_id FROM folders WHERE id = $1", [id]
+  ))[0];
+  await conn.execute("UPDATE folders SET parent_id = $1 WHERE parent_id = $2", [folder?.parent_id ?? null, id]);
+  await conn.execute("DELETE FROM folders WHERE id = $1", [id]);
+}
+
+// ── Tags ─────────────────────────────────────────────────────
+
+export async function dbGetAllTags(): Promise<Tag[]> {
+  const conn = await getDb();
+  const rows = await conn.select<
+    { id: string; name: string; color: string; created_at: number }[]
+  >("SELECT * FROM tags ORDER BY name ASC");
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function dbUpsertTag(t: Tag): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `INSERT INTO tags (id, name, color, created_at)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT(id) DO UPDATE SET name=$2, color=$3`,
+    [t.id, t.name, t.color, t.createdAt]
+  );
+}
+
+export async function dbDeleteTag(id: string): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM conversation_tags WHERE tag_id = $1", [id]);
+  await conn.execute("DELETE FROM tags WHERE id = $1", [id]);
+}
+
+// ── Conversation–Tag links ───────────────────────────────────
+
+export async function dbSetConversationTags(conversationId: string, tagIds: string[]): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM conversation_tags WHERE conversation_id = $1", [conversationId]);
+  for (const tagId of tagIds) {
+    await conn.execute(
+      "INSERT OR IGNORE INTO conversation_tags (conversation_id, tag_id) VALUES ($1, $2)",
+      [conversationId, tagId]
+    );
+  }
+}
+
+export async function dbSetConversationFolder(conversationId: string, folderId: string | null): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("UPDATE conversations SET folder_id = $1 WHERE id = $2", [folderId, conversationId]);
 }
