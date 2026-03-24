@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Conversation, Message, Attachment, SearchSource, Persona, Template, TemplateVariable } from "../types/chat";
+import type { Conversation, Message, Attachment, SearchSource, Persona, Template, TemplateVariable, Folder } from "../types/chat";
 
 let db: Database | null = null;
 
@@ -20,6 +20,7 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       title: string;
       model: string;
       persona_id: string | null;
+      folder_id: string | null;
       created_at: number;
       updated_at: number;
     }[]
@@ -33,6 +34,7 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
       title: row.title,
       model: row.model,
       ...(row.persona_id ? { personaId: row.persona_id } : {}),
+      ...(row.folder_id ? { folderId: row.folder_id } : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages,
@@ -44,10 +46,10 @@ export async function dbGetAllConversations(): Promise<Conversation[]> {
 export async function dbUpsertConversation(conv: Conversation): Promise<void> {
   const conn = await getDb();
   await conn.execute(
-    `INSERT INTO conversations (id, title, model, persona_id, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, updated_at=$6`,
-    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.createdAt, conv.updatedAt]
+    `INSERT INTO conversations (id, title, model, persona_id, folder_id, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT(id) DO UPDATE SET title=$2, model=$3, persona_id=$4, folder_id=$5, updated_at=$7`,
+    [conv.id, conv.title, conv.model, conv.personaId ?? null, conv.folderId ?? null, conv.createdAt, conv.updatedAt]
   );
 }
 
@@ -295,6 +297,56 @@ export async function dbUpsertTemplate(t: Template): Promise<void> {
 export async function dbDeleteTemplate(id: string): Promise<void> {
   const conn = await getDb();
   await conn.execute("DELETE FROM templates WHERE id = $1", [id]);
+}
+
+// ── Folders ───────────────────────────────────────────────────
+
+export async function dbGetAllFolders(): Promise<Folder[]> {
+  const conn = await getDb();
+  const rows = await conn.select<
+    {
+      id: string;
+      name: string;
+      parent_id: string | null;
+      icon: string;
+      sort_order: number;
+      created_at: number;
+      updated_at: number;
+    }[]
+  >("SELECT * FROM folders ORDER BY sort_order ASC, name ASC");
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    parentId: r.parent_id,
+    icon: r.icon,
+    sortOrder: r.sort_order,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function dbUpsertFolder(f: Folder): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `INSERT INTO folders (id, name, parent_id, icon, sort_order, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT(id) DO UPDATE SET name=$2, parent_id=$3, icon=$4, sort_order=$5, updated_at=$7`,
+    [f.id, f.name, f.parentId, f.icon, f.sortOrder, f.createdAt, f.updatedAt]
+  );
+}
+
+export async function dbDeleteFolder(id: string): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM folders WHERE id = $1", [id]);
+}
+
+export async function dbMoveConversation(convId: string, folderId: string | null): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    "UPDATE conversations SET folder_id = $1, updated_at = $2 WHERE id = $3",
+    [folderId, Date.now(), convId]
+  );
 }
 
 // ── Migration from localStorage ────────────────────────────────

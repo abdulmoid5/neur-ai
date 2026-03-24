@@ -97,12 +97,32 @@ pub fn run() {
             tauri_plugin_sql::Builder::default()
                 .add_migrations(
                     "sqlite:neur.db",
-                    vec![tauri_plugin_sql::Migration {
-                        version: 1,
-                        description: "Initial schema: conversations, messages, documents, settings",
-                        sql: include_str!("../migrations/001_init.sql"),
-                        kind: tauri_plugin_sql::MigrationKind::Up,
-                    }],
+                    vec![
+                        tauri_plugin_sql::Migration {
+                            version: 1,
+                            description: "Initial schema: conversations, messages, documents, settings",
+                            sql: include_str!("../migrations/001_init.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                        tauri_plugin_sql::Migration {
+                            version: 2,
+                            description: "Personas table and conversation persona link",
+                            sql: include_str!("../migrations/002_personas.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                        tauri_plugin_sql::Migration {
+                            version: 3,
+                            description: "Templates table",
+                            sql: include_str!("../migrations/003_templates.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                        tauri_plugin_sql::Migration {
+                            version: 4,
+                            description: "Folders for organizing conversations",
+                            sql: include_str!("../migrations/004_folders.sql"),
+                            kind: tauri_plugin_sql::MigrationKind::Up,
+                        },
+                    ],
                 )
                 .build(),
         )

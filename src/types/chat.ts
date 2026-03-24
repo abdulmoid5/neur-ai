@@ -58,12 +58,23 @@ export interface Template {
   updatedAt: number;
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  icon: string;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Conversation {
   id: string;
   title: string;
   messages: Message[];
   model: string;
   personaId?: string;
+  folderId?: string;
   createdAt: number;
   updatedAt: number;
 }

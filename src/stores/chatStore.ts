@@ -13,9 +13,11 @@ import {
   dbDeleteConversation,
   dbDeleteMessages,
   dbClearAllConversations,
+  dbMoveConversation,
   migrateFromLocalStorage,
 } from "../lib/database";
 import { usePersonaStore } from "./personaStore";
+import { useFolderStore } from "./folderStore";
 import type { Message, Conversation, Attachment, SearchSource } from "../types/chat";
 
 interface ChatStore {
@@ -34,6 +36,7 @@ interface ChatStore {
   clearConversation: () => void;
   clearAllConversations: () => void;
   setConversationPersona: (convId: string, personaId: string) => void;
+  moveToFolder: (convId: string, folderId: string | null) => void;
   sendMessage: (content: string, modelId: string, attachments?: Attachment[]) => Promise<void>;
   stopStreaming: () => void;
   setScrollToMessage: (messageId: string | null) => void;
@@ -66,8 +69,9 @@ export const useChatStore = create<ChatStore>()(
       try {
         // Migrate localStorage data to SQLite on first run
         await migrateFromLocalStorage();
-        // Load personas
+        // Load personas and folders
         await usePersonaStore.getState().loadPersonas();
+        await useFolderStore.getState().loadFolders();
         // Load all conversations from SQLite
         const conversations = await dbGetAllConversations();
         set({
@@ -109,6 +113,17 @@ export const useChatStore = create<ChatStore>()(
       }));
       const conv = get().conversations.find((c) => c.id === convId);
       if (conv) dbUpsertConversation(conv).catch(console.error);
+    },
+
+    moveToFolder: (convId: string, folderId: string | null) => {
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === convId
+            ? { ...c, folderId: folderId ?? undefined, updatedAt: Date.now() }
+            : c
+        ),
+      }));
+      dbMoveConversation(convId, folderId).catch(console.error);
     },
 
     selectConversation: (id: string) => {
