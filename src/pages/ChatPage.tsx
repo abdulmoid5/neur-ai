@@ -35,6 +35,7 @@ import { ModelSelector } from "../components/ModelSelector";
 import { PersonaSelector } from "../components/PersonaSelector";
 import { MessageContent } from "../components/MessageContent";
 import { AttachmentStrip } from "../components/AttachmentStrip";
+import { LiveStreamingStats, CompletedMessageStats } from "../components/StreamingStats";
 import { useAttachments } from "../hooks/useAttachments";
 import { getModelDef } from "../lib/models";
 import type { Message } from "../types/chat";
@@ -787,6 +788,10 @@ export function ChatPage() {
                       html={renderMarkdown(message.content)}
                       isStreaming={message.isStreaming}
                     />
+                    {message.isStreaming && <LiveStreamingStats />}
+                    {!message.isStreaming && message.stats && (
+                      <CompletedMessageStats stats={message.stats} />
+                    )}
                     {!message.isStreaming &&
                      message.role === 'assistant' &&
                      !message.isError &&

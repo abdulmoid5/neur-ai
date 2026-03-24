@@ -14,6 +14,13 @@ export interface SearchSource {
   page_content?: string;
 }
 
+export interface MessageStats {
+  tokensPerSecond: number;
+  totalTokens: number;
+  totalTime: number;
+  ttft: number;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant" | "system";
@@ -25,6 +32,7 @@ export interface Message {
   isError?: boolean;
   attachments?: Attachment[];
   sources?: SearchSource[];
+  stats?: MessageStats;
 }
 
 export interface Persona {
