@@ -33,6 +33,8 @@ export interface Message {
   attachments?: Attachment[];
   sources?: SearchSource[];
   stats?: MessageStats;
+  /** Parent message ID for tree structure. null = root, undefined = legacy flat message. */
+  parentId?: string | null;
 }
 
 export interface Persona {
@@ -74,4 +76,6 @@ export interface Conversation {
   personaId?: string;
   createdAt: number;
   updatedAt: number;
+  /** Maps parent message ID (or "__root__") to the active child message ID at each branch point. */
+  activeBranches?: Record<string, string>;
 }

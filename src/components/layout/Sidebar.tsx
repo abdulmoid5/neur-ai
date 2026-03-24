@@ -7,10 +7,12 @@ import {
   UserCircle2,
   FileText,
   X,
+  GitBranch,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import type { Conversation } from "../../types/chat";
 import type { AppView } from "../../types/app";
+import { hasBranches } from "../../lib/branch-utils";
 
 type OllamaStatus = "checking" | "starting" | "connected" | "offline";
 
@@ -220,9 +222,18 @@ function ConversationItem({
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
             color: active ? "var(--text-primary)" : "var(--text-secondary)",
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
           }}
         >
-          {conversation.title}
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{conversation.title}</span>
+          {hasBranches(conversation) && (
+            <GitBranch
+              size={10}
+              style={{ color: "var(--accent)", flexShrink: 0, opacity: 0.7 }}
+            />
+          )}
         </div>
         <div
           style={{
