@@ -7,6 +7,9 @@ export function useKeyboardShortcuts() {
     toggleCommandPalette,
     closeCommandPalette,
     commandPaletteOpen,
+    toggleTemplatePicker,
+    closeTemplatePicker,
+    templatePickerOpen,
     setView,
   } = useUIStore();
 
@@ -19,6 +22,10 @@ export function useKeyboardShortcuts() {
         (tag === "INPUT" || tag === "TEXTAREA") && !commandPaletteOpen;
 
       if (e.key === "Escape") {
+        if (templatePickerOpen) {
+          closeTemplatePicker();
+          return;
+        }
         if (commandPaletteOpen) {
           closeCommandPalette();
           return;
@@ -45,6 +52,10 @@ export function useKeyboardShortcuts() {
             e.preventDefault();
             setView("settings");
             return;
+          case "t":
+            e.preventDefault();
+            toggleTemplatePicker();
+            return;
         }
       }
 
@@ -62,9 +73,12 @@ export function useKeyboardShortcuts() {
     return () => window.removeEventListener("keydown", handler);
   }, [
     commandPaletteOpen,
+    templatePickerOpen,
     isStreaming,
     toggleCommandPalette,
     closeCommandPalette,
+    toggleTemplatePicker,
+    closeTemplatePicker,
     newConversation,
     stopStreaming,
     setView,

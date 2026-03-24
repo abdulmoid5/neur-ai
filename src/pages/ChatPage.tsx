@@ -24,9 +24,11 @@ import {
   Bug,
   FileDown,
   Globe,
+  LayoutTemplate,
 } from "lucide-react";
 import { useChatStore } from "../stores/chatStore";
 import { useModelStore } from "../stores/modelStore";
+import { useUIStore } from "../stores/uiStore";
 import { useMarkdown } from "../hooks/useMarkdown";
 import { ModelSelector } from "../components/ModelSelector";
 import { PersonaSelector } from "../components/PersonaSelector";
@@ -184,6 +186,14 @@ export function ChatPage() {
     const content = inputValue.trim();
     if (!content && attachments.length === 0) return;
     if (isStreaming) return;
+
+    // Intercept /template or /t slash command
+    if (content === "/template" || content === "/t") {
+      setInputValue("");
+      useUIStore.getState().openTemplatePicker();
+      return;
+    }
+
     setInputValue("");
     clear();
     setIsAtBottom(true);
@@ -473,6 +483,39 @@ export function ChatPage() {
                 );
               })}
             </div>
+            <button
+              onClick={() => useUIStore.getState().openTemplatePicker()}
+              style={{
+                marginTop: 12,
+                background: "rgba(124,111,224,0.06)",
+                border: "1px solid rgba(124,111,224,0.2)",
+                borderRadius: "var(--radius-md)",
+                padding: "8px 16px",
+                fontSize: 12,
+                fontWeight: 500,
+                color: "var(--accent)",
+                cursor: "default",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                transition: "all 100ms ease",
+                width: "fit-content",
+                alignSelf: "center",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "rgba(124,111,224,0.12)";
+                e.currentTarget.style.borderColor = "rgba(124,111,224,0.35)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "rgba(124,111,224,0.06)";
+                e.currentTarget.style.borderColor = "rgba(124,111,224,0.2)";
+              }}
+            >
+              <LayoutTemplate size={13} />
+              Start with a template
+              <span style={{ fontSize: 10, color: "var(--text-muted)", marginLeft: 4 }}>⌘T</span>
+            </button>
           </div>
         )}
 

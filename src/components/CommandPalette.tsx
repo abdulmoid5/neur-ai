@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   Copy,
   Cpu,
+  FileText,
   MessageSquare,
   Search,
   Settings2,
@@ -132,6 +133,25 @@ export function CommandPalette() {
         Icon: UserCircle2,
         action: () => {
           setView('personas')
+          close()
+        },
+      },
+      {
+        id: 'templates',
+        label: 'Templates',
+        Icon: FileText,
+        shortcut: ['\u2318', 'T'],
+        action: () => {
+          close()
+          useUIStore.getState().openTemplatePicker()
+        },
+      },
+      {
+        id: 'manage-templates',
+        label: 'Manage Templates',
+        Icon: FileText,
+        action: () => {
+          setView('templates')
           close()
         },
       },
