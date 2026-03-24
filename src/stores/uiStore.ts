@@ -18,6 +18,11 @@ interface UIStore {
   closeCommandPalette: () => void;
   toggleCommandPalette: () => void;
 
+  templatePickerOpen: boolean;
+  openTemplatePicker: () => void;
+  closeTemplatePicker: () => void;
+  toggleTemplatePicker: () => void;
+
   toasts: Toast[];
   addToast: (message: string, type?: Toast["type"]) => void;
   removeToast: (id: string) => void;
@@ -32,6 +37,12 @@ export const useUIStore = create<UIStore>((set, get) => ({
   closeCommandPalette: () => set({ commandPaletteOpen: false }),
   toggleCommandPalette: () =>
     set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
+
+  templatePickerOpen: false,
+  openTemplatePicker: () => set({ templatePickerOpen: true }),
+  closeTemplatePicker: () => set({ templatePickerOpen: false }),
+  toggleTemplatePicker: () =>
+    set((s) => ({ templatePickerOpen: !s.templatePickerOpen })),
 
   toasts: [],
   addToast: (message, type = "default") => {

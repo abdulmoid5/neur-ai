@@ -5,6 +5,7 @@ import {
   Cpu,
   Settings2,
   UserCircle2,
+  FileText,
   X,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -360,6 +361,12 @@ export function Sidebar({
           label="Personas"
           active={currentView === "personas"}
           onClick={() => onNavigate("personas")}
+        />
+        <NavItem
+          icon={FileText}
+          label="Templates"
+          active={currentView === "templates"}
+          onClick={() => onNavigate("templates")}
         />
         <NavItem
           icon={Cpu}

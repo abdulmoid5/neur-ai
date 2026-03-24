@@ -38,6 +38,26 @@ export interface Persona {
   updatedAt: number;
 }
 
+export interface TemplateVariable {
+  name: string;
+  type: "text" | "textarea";
+  placeholder: string;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon: string;
+  template: string;
+  variables: TemplateVariable[];
+  isDefault: boolean;
+  isFavorite: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Conversation {
   id: string;
   title: string;

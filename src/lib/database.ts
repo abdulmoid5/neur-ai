@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Conversation, Message, Attachment, SearchSource, Persona } from "../types/chat";
+import type { Conversation, Message, Attachment, SearchSource, Persona, Template, TemplateVariable } from "../types/chat";
 
 let db: Database | null = null;
 
@@ -245,6 +245,56 @@ export async function dbUpsertPersona(p: Persona): Promise<void> {
 export async function dbDeletePersona(id: string): Promise<void> {
   const conn = await getDb();
   await conn.execute("DELETE FROM personas WHERE id = $1", [id]);
+}
+
+// ── Templates ─────────────────────────────────────────────────
+
+export async function dbGetAllTemplates(): Promise<Template[]> {
+  const conn = await getDb();
+  const rows = await conn.select<
+    {
+      id: string;
+      name: string;
+      description: string;
+      category: string;
+      icon: string;
+      template: string;
+      variables: string;
+      is_default: number;
+      is_favorite: number;
+      created_at: number;
+      updated_at: number;
+    }[]
+  >("SELECT * FROM templates ORDER BY is_default DESC, category ASC, name ASC");
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    category: r.category,
+    icon: r.icon,
+    template: r.template,
+    variables: JSON.parse(r.variables) as TemplateVariable[],
+    isDefault: r.is_default === 1,
+    isFavorite: r.is_favorite === 1,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function dbUpsertTemplate(t: Template): Promise<void> {
+  const conn = await getDb();
+  await conn.execute(
+    `INSERT INTO templates (id, name, description, category, icon, template, variables, is_default, is_favorite, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     ON CONFLICT(id) DO UPDATE SET name=$2, description=$3, category=$4, icon=$5, template=$6, variables=$7, is_default=$8, is_favorite=$9, updated_at=$11`,
+    [t.id, t.name, t.description, t.category, t.icon, t.template, JSON.stringify(t.variables), t.isDefault ? 1 : 0, t.isFavorite ? 1 : 0, t.createdAt, t.updatedAt]
+  );
+}
+
+export async function dbDeleteTemplate(id: string): Promise<void> {
+  const conn = await getDb();
+  await conn.execute("DELETE FROM templates WHERE id = $1", [id]);
 }
 
 // ── Migration from localStorage ────────────────────────────────

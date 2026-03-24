@@ -5,12 +5,15 @@ import { ChatPage } from "../../pages/ChatPage";
 import { SettingsPage } from "../../pages/SettingsPage";
 import { ModelsPage } from "../../pages/ModelsPage";
 import { PersonasPage } from "../../pages/PersonasPage";
+import { TemplatesPage } from "../../pages/TemplatesPage";
 import { CommandPalette } from "../CommandPalette";
+import { TemplatePicker } from "../TemplatePicker";
 import { ToastContainer } from "../Toast";
 import { useUIStore } from "../../stores/uiStore";
 import { useChatStore } from "../../stores/chatStore";
 import { useModelStore } from "../../stores/modelStore";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
+import { useTemplateStore } from "../../stores/templateStore";
 import { initTheme } from "../../lib/theme";
 
 const pageTransition = {
@@ -38,9 +41,10 @@ export function AppShell() {
     return () => { document.body.classList.remove("is-streaming"); };
   }, [isStreaming]);
 
-  // Boot: refresh models + apply saved preferences
+  // Boot: refresh models + load templates + apply saved preferences
   useEffect(() => {
     useModelStore.getState().refreshModels();
+    useTemplateStore.getState().loadTemplates();
 
     // Migrate old Ollama endpoint to MLX
     const savedEndpoint = localStorage.getItem("neur-ollama-endpoint");
@@ -213,11 +217,35 @@ export function AppShell() {
                   <PersonasPage />
                 </motion.div>
               )}
+              {currentView === "templates" && (
+                <motion.div
+                  key="templates"
+                  {...pageTransition}
+                  style={{
+                    flex: 1,
+                    overflow: "hidden",
+                    display: "flex",
+                    flexDirection: "column",
+                    height: "100%",
+                  }}
+                >
+                  <TemplatesPage />
+                </motion.div>
+              )}
             </AnimatePresence>
           </main>
         </div>
       </div>
       <CommandPalette />
+      <TemplatePicker
+        onUseTemplate={(prompt) => {
+          const store = useChatStore.getState();
+          const modelStore = useModelStore.getState();
+          store.newConversation();
+          setView("chat");
+          store.sendMessage(prompt, modelStore.selectedModelId);
+        }}
+      />
       <ToastContainer />
     </>
   );
