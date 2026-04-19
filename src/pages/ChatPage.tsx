@@ -42,7 +42,7 @@ import { PersonaSelector } from "../components/PersonaSelector";
 import { MessageContent } from "../components/MessageContent";
 import { AttachmentStrip } from "../components/AttachmentStrip";
 import { LiveStreamingStats, CompletedMessageStats } from "../components/StreamingStats";
-import { ExportMenu } from "../components/ExportMenu";
+import { ExportButton } from "../components/ExportButton";
 import { useAttachments } from "../hooks/useAttachments";
 import { getModelDef } from "../lib/models";
 import { getVisibleMessages, getMessageSiblings } from "../lib/branch-utils";
@@ -350,7 +350,7 @@ export function ChatPage() {
 
         {/* Export button — only visible when a conversation has messages */}
         {conv && messages.length > 0 && (
-          <ExportMenu conversation={conv} />
+          <ExportButton conversation={conv} />
         )}
 
         {/* New chat button */}
