@@ -6,6 +6,7 @@ import {
   Settings2,
   UserCircle2,
   FileText,
+  Download,
   X,
   GitBranch,
   FolderOpen,
@@ -21,6 +22,7 @@ import {
   Check,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { ExportDialog } from "../ExportDialog";
 import type { Conversation, Folder, Tag } from "../../types/chat";
 import type { AppView } from "../../types/app";
 import { hasBranches } from "../../lib/branch-utils";
@@ -319,15 +321,24 @@ interface ConversationItemProps {
   active: boolean;
   onSelect: () => void;
   onDelete: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
 }
 
-function ConversationItem({ conversation, active, onSelect, onDelete }: ConversationItemProps) {
+function ConversationItem({
+  conversation,
+  active,
+  onSelect,
+  onDelete,
+  onContextMenu,
+}: ConversationItemProps) {
   const { tags: allTags } = useOrganizationStore();
   const convTags = (conversation.tags ?? []).map((id) => allTags.find((t) => t.id === id)).filter(Boolean) as Tag[];
+
 
   return (
     <button
       onClick={onSelect}
+      onContextMenu={onContextMenu}
       className="group"
       draggable
       onDragStart={(e) => {
@@ -407,6 +418,7 @@ function FolderItem({
   activeConversationId,
   onSelectConversation,
   onDeleteConversation,
+  onConversationContextMenu,
   depth = 0,
   allFolders,
 }: {
@@ -415,6 +427,7 @@ function FolderItem({
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
+  onConversationContextMenu: (e: React.MouseEvent, conv: Conversation) => void;
   depth?: number;
   allFolders: Folder[];
 }) {
@@ -564,6 +577,7 @@ function FolderItem({
               activeConversationId={activeConversationId}
               onSelectConversation={onSelectConversation}
               onDeleteConversation={onDeleteConversation}
+              onConversationContextMenu={onConversationContextMenu}
               depth={depth + 1}
               allFolders={allFolders}
             />
@@ -575,6 +589,7 @@ function FolderItem({
               active={conv.id === activeConversationId}
               onSelect={() => onSelectConversation(conv.id)}
               onDelete={() => onDeleteConversation(conv.id)}
+              onContextMenu={(e) => onConversationContextMenu(e, conv)}
             />
           ))}
         </>
@@ -584,6 +599,15 @@ function FolderItem({
 }
 
 // ── Main Sidebar ──
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  conversation: Conversation;
+}
+
+const CONTEXT_MENU_WIDTH = 200;
+const CONTEXT_MENU_HEIGHT = 44;
 
 export function Sidebar({
   currentView,
@@ -624,6 +648,38 @@ export function Sidebar({
   const rootFolders = folders.filter((f) => !f.parentId);
   const uncategorized = conversations.filter((c) => !c.folderId);
   const showFolderTree = activeFilter.type === "all" || activeFilter.type === "uncategorized";
+
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  // Snapshot: hold onto the conversation so the dialog survives even if
+  // the source conversation is deleted mid-export.
+  const [exportingConversation, setExportingConversation] =
+    useState<Conversation | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const handleContextMenu = (e: React.MouseEvent, conversation: Conversation) => {
+    e.preventDefault();
+    const x = Math.min(e.clientX, window.innerWidth - CONTEXT_MENU_WIDTH - 8);
+    const y = Math.min(e.clientY, window.innerHeight - CONTEXT_MENU_HEIGHT - 8);
+    setContextMenu({ x, y, conversation });
+  };
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    function handleClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setContextMenu(null);
+    }
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [contextMenu]);
 
   return (
     <div
@@ -785,6 +841,7 @@ export function Sidebar({
                 activeConversationId={activeConversationId}
                 onSelectConversation={onSelectConversation}
                 onDeleteConversation={onDeleteConversation}
+                onConversationContextMenu={handleContextMenu}
                 allFolders={folders}
               />
             ))}
@@ -816,6 +873,7 @@ export function Sidebar({
                 active={conv.id === activeConversationId}
                 onSelect={() => onSelectConversation(conv.id)}
                 onDelete={() => onDeleteConversation(conv.id)}
+                onContextMenu={(e) => handleContextMenu(e, conv)}
               />
             ))}
             {/* Show all conversations if no folders exist */}
@@ -826,6 +884,7 @@ export function Sidebar({
                 active={conv.id === activeConversationId}
                 onSelect={() => onSelectConversation(conv.id)}
                 onDelete={() => onDeleteConversation(conv.id)}
+                onContextMenu={(e) => handleContextMenu(e, conv)}
               />
             ))}
           </>
@@ -838,6 +897,7 @@ export function Sidebar({
               active={conv.id === activeConversationId}
               onSelect={() => onSelectConversation(conv.id)}
               onDelete={() => onDeleteConversation(conv.id)}
+              onContextMenu={(e) => handleContextMenu(e, conv)}
             />
           ))
         )}
@@ -875,6 +935,62 @@ export function Sidebar({
           <span style={{ fontSize: 10, color: "var(--text-muted)" }}>⌘K</span>
         </div>
       </div>
+
+      {contextMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            position: "fixed",
+            top: contextMenu.y,
+            left: contextMenu.x,
+            minWidth: CONTEXT_MENU_WIDTH,
+            background: "var(--bg-tertiary)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius-md)",
+            boxShadow: "0 10px 30px rgba(0,0,0,0.5)",
+            padding: 4,
+            zIndex: 1000,
+          }}
+        >
+          <button
+            onClick={() => {
+              setExportingConversation(contextMenu.conversation);
+              setContextMenu(null);
+            }}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "8px 10px",
+              background: "transparent",
+              border: "none",
+              borderRadius: "var(--radius-sm)",
+              color: "var(--text-primary)",
+              fontSize: 12.5,
+              textAlign: "left",
+              cursor: "default",
+              transition: "background 60ms ease",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "rgba(124,111,224,0.08)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
+          >
+            <Download size={13} style={{ color: "var(--accent)" }} />
+            <span>Export…</span>
+          </button>
+        </div>
+      )}
+
+      {exportingConversation && (
+        <ExportDialog
+          onClose={() => setExportingConversation(null)}
+          conversation={exportingConversation}
+        />
+      )}
     </div>
   );
 }
